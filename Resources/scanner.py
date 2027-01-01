@@ -296,6 +296,15 @@ def public_node_view(n, history=None, purity_cache=None):
     hk = node_history_key(n)
     h = (history or {}).get(hk, {})
     samples = h.get("samples", [])
+    hourly_raw = h.get("hourly", {})
+    hourly_med = {}
+    hours_pass15 = 0
+    for hr_k, arr in hourly_raw.items():
+        if arr:
+            med = round(statistics.median(arr), 2)
+            hourly_med[str(hr_k)] = med
+            if med >= 1.5:
+                hours_pass15 += 1
     last_ip = h.get("last_ip", "")
     pur = (purity_cache or {}).get(last_ip, {}) if last_ip else {}
     h_med = round(statistics.median(samples), 2) if samples else None
@@ -321,6 +330,9 @@ def public_node_view(n, history=None, purity_cache=None):
         "hist_pass15": h_pass15,
         "hist_pass15_pct": round(h_pass15 / len(samples) * 100) if samples else None,
         "hist_zeros": h_zeros,
+        "hourly_med": hourly_med,
+        "hours_tested": len(hourly_med),
+        "hours_pass15": hours_pass15,
         "cached_scam": pur.get("scam"),
         "cached_pc_risk": pur.get("pc_risk"),
         "cached_pc_type": pur.get("pc_type"),
@@ -891,17 +903,23 @@ def cmd_scan(args):
                 if p.get("scam") is not None:
                     it["scam"] = p["scam"]
 
-        # Persist history samples for speed-tested nodes & finalize scores
+        # Persist history samples + 24-hour bucket stats for speed-tested nodes & finalize scores
         now_ts = time.strftime("%Y-%m-%dT%H:%M:%S+08:00")
+        hour_key = str(int(time.strftime("%H")))
         for n in speed_nodes:
             it = results_map[n["uuid"]]
             hk = it["hkey"]
-            h = history.get(hk, {"title": n["title"], "samples": [], "last_ip": ""})
+            h = history.get(hk, {"title": n["title"], "samples": [], "hourly": {}, "last_ip": ""})
             h["title"] = n["title"]
             h["last_ip"] = it["exit_ip"]
             h["last_ts"] = now_ts
-            h["samples"].extend(it["hz_samples"] + it["cf_samples"])
+            new_vals = it["hz_samples"] + it["cf_samples"]
+            h["samples"].extend(new_vals)
             h["samples"] = h["samples"][-MAX_HISTORY_SAMPLES:]
+            hourly = h.setdefault("hourly", {})
+            hr_list = hourly.get(hour_key, [])
+            hr_list.extend(new_vals)
+            hourly[hour_key] = hr_list[-20:]
             history[hk] = h
             # refresh view metrics with newly appended samples
             samples = h["samples"]
@@ -911,6 +929,10 @@ def cmd_scan(args):
             it["hist_pass15"] = sum(1 for v in samples if v >= 1.5)
             it["hist_pass15_pct"] = round(it["hist_pass15"] / len(samples) * 100)
             it["hist_zeros"] = sum(1 for v in samples if v == 0.0)
+            hourly_med = {hk_: round(statistics.median(arr), 2) for hk_, arr in hourly.items() if arr}
+            it["hourly_med"] = hourly_med
+            it["hours_tested"] = len(hourly_med)
+            it["hours_pass15"] = sum(1 for v in hourly_med.values() if v >= 1.5)
             it["score"], it["tier"] = compute_score_and_tier(it)
 
         for n in valid_targets:

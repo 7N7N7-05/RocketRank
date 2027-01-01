@@ -79,6 +79,9 @@ struct NodeItem: Identifiable, Hashable {
     var histPass15: Int
     var histPass15Pct: Int?
     var histZeros: Int
+    var hourlyMed: [String: Double]
+    var hoursTested: Int
+    var hoursPass15: Int
 
     var err: String
 
@@ -119,6 +122,20 @@ struct NodeItem: Identifiable, Hashable {
         self.histPass15 = dict["hist_pass15"] as? Int ?? 0
         self.histPass15Pct = dict["hist_pass15_pct"] as? Int
         self.histZeros = dict["hist_zeros"] as? Int ?? 0
+        if let hm = dict["hourly_med"] as? [String: Double] {
+            self.hourlyMed = hm
+        } else if let hmAny = dict["hourly_med"] as? [String: Any] {
+            var tmp: [String: Double] = [:]
+            for (k, v) in hmAny {
+                if let d = v as? Double { tmp[k] = d }
+                else if let i = v as? Int { tmp[k] = Double(i) }
+            }
+            self.hourlyMed = tmp
+        } else {
+            self.hourlyMed = [:]
+        }
+        self.hoursTested = dict["hours_tested"] as? Int ?? 0
+        self.hoursPass15 = dict["hours_pass15"] as? Int ?? 0
         self.err = dict["err"] as? String ?? ""
     }
 
@@ -211,10 +228,23 @@ final class ScannerViewModel: ObservableObject {
 
     @Published var toastMessage: String?
     @Published var showPinConfirm: Bool = false
+    @Published var showHeatmapSheet: Bool = false
     @Published var errorMessage: String?
+    @Published var hourlyAutoScan: Bool = UserDefaults.standard.bool(forKey: "hourlyAutoScan") {
+        didSet {
+            UserDefaults.standard.set(hourlyAutoScan, forKey: "hourlyAutoScan")
+            if hourlyAutoScan {
+                startHourlyScheduler()
+            } else {
+                stopHourlyScheduler()
+            }
+        }
+    }
+    @Published var nextHourlyScanSec: Int = 3600
 
     private var scanProcess: Process?
     private var timer: Timer?
+    private var hourlyTimer: Timer?
     private var toastWorkItem: DispatchWorkItem?
     private var streamBuffer = Data()
 
@@ -289,9 +319,53 @@ final class ScannerViewModel: ObservableObject {
         return min(1.0, max(0.0, Double(progressCurrent) / Double(progressTotal)))
     }
 
+    var nextHourlyLabel: String {
+        let m = max(0, nextHourlyScanSec) / 60
+        let s = max(0, nextHourlyScanSec) % 60
+        return String(format: "%02d:%02d", m, s)
+    }
+
+    var dayChampion: NodeItem? {
+        let pool = nodes.filter { $0.hoursTested > 0 }
+        return pool.max { a, b in
+            if a.hoursPass15 != b.hoursPass15 { return a.hoursPass15 < b.hoursPass15 }
+            return (a.histMedMbs ?? 0) < (b.histMedMbs ?? 0)
+        }
+    }
+
     func bootstrap() {
         refreshList()
         checkActiveProxy()
+        if hourlyAutoScan {
+            startHourlyScheduler()
+        }
+    }
+
+    private func startHourlyScheduler() {
+        hourlyTimer?.invalidate()
+        nextHourlyScanSec = 3600
+        hourlyTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self = self, self.hourlyAutoScan else { return }
+                if self.isScanning { return }
+                self.nextHourlyScanSec -= 1
+                if self.nextHourlyScanSec <= 0 {
+                    self.nextHourlyScanSec = 3600
+                    let prevMode = self.scanMode
+                    self.scanMode = .pinned
+                    self.showToast("每小时自动巡检开始（仅测置顶节点，不中断 VPN）")
+                    self.startScan()
+                    self.scanMode = prevMode
+                }
+            }
+        }
+        showToast("已开启每小时自动巡检：每 60 分钟记录一次 24h 时段稳定度")
+    }
+
+    private func stopHourlyScheduler() {
+        hourlyTimer?.invalidate()
+        hourlyTimer = nil
+        showToast("已关闭每小时自动巡检")
     }
 
     func refreshList() {
@@ -565,6 +639,8 @@ final class ScannerViewModel: ObservableObject {
     }
 
     func cleanupBeforeQuit() {
+        hourlyTimer?.invalidate()
+        hourlyTimer = nil
         if let proc = scanProcess, proc.isRunning {
             proc.terminate()
         }
@@ -1041,6 +1117,14 @@ struct ContentView: View {
                 .frame(width: 110)
 
                 Button {
+                    vm.showHeatmapSheet = true
+                } label: {
+                    Label("24h 稳定度", systemImage: "chart.bar.xaxis")
+                }
+                .buttonStyle(.bordered)
+                .help("查看每个节点在一天 24 小时各时段的实测中位速度热力图")
+
+                Button {
                     vm.showPinConfirm = true
                 } label: {
                     Label("置顶 Top 6", systemImage: "pin.fill")
@@ -1120,6 +1204,9 @@ struct ContentView: View {
         .onAppear {
             vm.bootstrap()
         }
+        .sheet(isPresented: $vm.showHeatmapSheet) {
+            HourlyHeatmapSheet(vm: vm)
+        }
         .confirmationDialog(
             "确认将当前列表前 6 名置顶到 Shadowrocket？",
             isPresented: $vm.showPinConfirm,
@@ -1179,6 +1266,19 @@ struct ContentView: View {
                     .frame(width: 230)
                     .disabled(vm.isScanning)
 
+                    Button {
+                        vm.hourlyAutoScan.toggle()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: vm.hourlyAutoScan ? "clock.badge.checkmark.fill" : "clock")
+                            Text(vm.hourlyAutoScan ? "巡检中 \(vm.nextHourlyLabel)" : "每小时巡检")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(vm.hourlyAutoScan ? .green : .secondary)
+                    .controlSize(.large)
+                    .help("开启后每隔 60 分钟自动扫描置顶节点并记录进 24 小时热力图")
+
                     if vm.isScanning {
                         Button(role: .destructive) {
                             vm.stopScan()
@@ -1226,6 +1326,134 @@ struct ContentView: View {
         .padding(.vertical, 10)
         .background(Color.accentColor.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+// MARK: - 24h Stability Heatmap Sheet
+
+struct HourlyHeatmapSheet: View {
+    @ObservedObject var vm: ScannerViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    private var trackedNodes: [NodeItem] {
+        let withHours = vm.nodes.filter { $0.hoursTested > 0 || $0.isPinned }
+        return withHours.sorted { a, b in
+            if a.hoursPass15 != b.hoursPass15 { return a.hoursPass15 > b.hoursPass15 }
+            if a.hoursTested != b.hoursTested { return a.hoursTested > b.hoursTested }
+            return (a.histMedMbs ?? -1) > (b.histMedMbs ?? -1)
+        }
+    }
+
+    private func cellColor(_ val: Double?) -> Color {
+        guard let v = val else { return Color.secondary.opacity(0.14) }
+        if v >= 2.0 { return .green }
+        if v >= 1.5 { return .blue }
+        if v >= 0.8 { return .orange }
+        return .red.opacity(0.85)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("24 小时时段稳定度热力图")
+                        .font(.system(size: 17, weight: .bold))
+                    Text("开启「每小时巡检」后，每小时自动落盘各节点中位速率，一眼看出全天谁最稳。")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                Button("完成") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+
+            if let champ = vm.dayChampion {
+                HStack(spacing: 10) {
+                    Image(systemName: "crown.fill").foregroundColor(.orange)
+                    Text("全天最稳冠军：\(champ.flagEmoji) \(champ.title)")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text("\(champ.hoursPass15)/\(champ.hoursTested) 个时段 ≥ 1.5 MB/s")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.green)
+                }
+                .padding(10)
+                .background(Color.green.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+
+            // Legend
+            HStack(spacing: 14) {
+                legendDot(.green, "≥2.0 MB/s")
+                legendDot(.blue, "1.5–2.0 MB/s")
+                legendDot(.orange, "0.8–1.5 MB/s")
+                legendDot(.red.opacity(0.85), "<0.8 MB/s")
+                legendDot(.secondary.opacity(0.25), "未测")
+                Spacer()
+                Text("00时 → 23时")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+            }
+
+            // Hour header
+            HStack(spacing: 3) {
+                Text("节点")
+                    .frame(width: 210, alignment: .leading)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.secondary)
+                ForEach(0..<24, id: \.self) { h in
+                    Text(h % 3 == 0 ? String(format: "%02d", h) : "")
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
+                Text("达标时段")
+                    .frame(width: 62, alignment: .trailing)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.secondary)
+            }
+
+            Divider()
+
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(trackedNodes) { n in
+                        HStack(spacing: 3) {
+                            Text("\(n.flagEmoji) \(n.title)")
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                                .frame(width: 210, alignment: .leading)
+                            ForEach(0..<24, id: \.self) { h in
+                                let val = n.hourlyMed[String(h)]
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(cellColor(val))
+                                    .frame(height: 18)
+                                    .help(val.map { String(format: "%02d时：中位 %.2f MB/s", h, $0) } ?? String(format: "%02d时：暂无数据", h))
+                            }
+                            Text(n.hoursTested > 0 ? "\(n.hoursPass15)/\(n.hoursTested)" : "—")
+                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                .foregroundColor(n.hoursPass15 > 0 ? .green : .secondary)
+                                .frame(width: 62, alignment: .trailing)
+                        }
+                    }
+                    if trackedNodes.allSatisfy({ $0.hoursTested == 0 }) {
+                        Text("还没有分时段样本。点击右上角「每小时巡检」并让 App 保持运行，或先点一次「开始扫描」，就会开始填充这里。")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .padding(.top, 20)
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 820, height: 420)
+    }
+
+    private func legendDot(_ col: Color, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2).fill(col).frame(width: 11, height: 11)
+            Text(text).font(.system(size: 11)).foregroundColor(.secondary)
+        }
     }
 }
 
