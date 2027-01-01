@@ -243,6 +243,7 @@ final class ScannerViewModel: ObservableObject {
     @Published var nextHourlyScanSec: Int = 3600
 
     private var scanProcess: Process?
+    private var activeRunMode: ScanMode = .pinned
     private var timer: Timer?
     private var hourlyTimer: Timer?
     private var toastWorkItem: DispatchWorkItem?
@@ -351,11 +352,8 @@ final class ScannerViewModel: ObservableObject {
                 self.nextHourlyScanSec -= 1
                 if self.nextHourlyScanSec <= 0 {
                     self.nextHourlyScanSec = 3600
-                    let prevMode = self.scanMode
-                    self.scanMode = .pinned
                     self.showToast("每小时自动巡检开始（仅测置顶节点，不中断 VPN）")
-                    self.startScan()
-                    self.scanMode = prevMode
+                    self.startScan(overrideMode: .pinned)
                 }
             }
         }
@@ -409,8 +407,10 @@ final class ScannerViewModel: ObservableObject {
         bestLatency = pool.min { ($0.displayPing ?? 9999) < ($1.displayPing ?? 9999) }
     }
 
-    func startScan() {
+    func startScan(overrideMode: ScanMode? = nil) {
         guard !isScanning else { return }
+        let runMode = overrideMode ?? scanMode
+        activeRunMode = runMode
         errorMessage = nil
         isScanning = true
         hasFreshScan = false
@@ -420,7 +420,7 @@ final class ScannerViewModel: ObservableObject {
         phaseText = "正在启动隔离内核（不中断 VPN）..."
         statusMessage = "扫描进行中..."
 
-        // Keep existing pinned list visible; clear old transient results when full scan starts
+        // Keep existing pinned list visible; clear old transient results when scan starts
         for i in nodes.indices {
             nodes[i].ok = nil
             nodes[i].hzMbs = nil
@@ -439,7 +439,7 @@ final class ScannerViewModel: ObservableObject {
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        proc.arguments = [scannerScriptPath, "scan", "--mode", scanMode.rawValue, "--singbox", singboxPath]
+        proc.arguments = [scannerScriptPath, "scan", "--mode", runMode.rawValue, "--singbox", singboxPath]
 
         let pipe = Pipe()
         proc.standardOutput = pipe
@@ -550,7 +550,7 @@ final class ScannerViewModel: ObservableObject {
             if let bp = obj["best_pure"] as? [String: Any] { bestPure = NodeItem(dict: bp) }
             if let bl = obj["best_latency"] as? [String: Any] { bestLatency = NodeItem(dict: bl) }
             sortMode = .score
-            if scanMode == .pinned {
+            if activeRunMode == .pinned {
                 filterMode = .pinned
             } else {
                 filterMode = .all
@@ -588,7 +588,13 @@ final class ScannerViewModel: ObservableObject {
     }
 
     func pinTodayTop6() {
-        let candidates = filteredNodes.filter { $0.ok != false && $0.supported && ($0.hzMbs != nil || $0.cfMbs != nil || ($0.histMedMbs ?? 0) > 0) }
+        // Always rank from ALL nodes (never limited by active search/filter pills!)
+        let candidates = nodes
+            .filter { $0.ok != false && $0.supported && ($0.hzMbs != nil || $0.cfMbs != nil || ($0.histMedMbs ?? 0) > 0) }
+            .sorted { a, b in
+                if a.score != b.score { return a.score > b.score }
+                return a.effectiveDisplayMbs > b.effectiveDisplayMbs
+            }
         let top6 = Array(candidates.prefix(6))
         guard !top6.isEmpty else {
             showToast("请先完成一次扫描再置顶")

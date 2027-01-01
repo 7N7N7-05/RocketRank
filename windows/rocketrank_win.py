@@ -32,6 +32,28 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.
 APP_DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "RocketRank")
 HISTORY_PATH = os.path.join(APP_DATA_DIR, "history.json")
 PURITY_PATH = os.path.join(APP_DATA_DIR, "purity_cache.json")
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def detect_physical_interface_win():
+    """Best-effort detection of non-TUN/non-TAP physical adapter on Windows."""
+    if os.name != "nt":
+        return None
+    try:
+        ps = (
+            "Get-NetRoute -DestinationPrefix '0.0.0.0/0' | "
+            "Sort-Object RouteMetric,InterfaceMetric | "
+            "ForEach-Object { (Get-NetAdapter -InterfaceIndex $_.InterfaceIndex -ErrorAction SilentlyContinue) } | "
+            "Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'TUN|TAP|Wintun|WireGuard|VPN|Meta|Clash|Loopback' } | "
+            "Select-Object -First 1 -ExpandProperty Name"
+        )
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-Command", ps],
+            text=True, stderr=subprocess.DEVNULL, timeout=5, creationflags=NO_WINDOW,
+        ).strip()
+        return out or None
+    except Exception:
+        return None
 
 
 def resource_path(rel):
@@ -120,11 +142,12 @@ def parse_share_uri(uri):
                 cred = safe_b64decode(cred)
             method, pw = cred.split(":", 1)
             host, port_s = hostport.rsplit(":", 1)
+            port_clean = port_s.split("/", 1)[0].split("?", 1)[0]
             return {
                 "type": "Shadowsocks",
                 "title": title,
                 "host": host.strip("[]"),
-                "port": int(port_s.split("/")[0]),
+                "port": int(port_clean),
                 "method": method,
                 "password": pw,
                 "sni": "",
@@ -161,8 +184,9 @@ def fetch_subscription(url):
         return resp.read().decode("utf-8", errors="ignore")
 
 
-def build_outbound(n, tag):
+def build_outbound(n, tag, iface=None):
     t = n["type"]
+    ob = None
     if t == "VLESS":
         ob = {
             "type": "vless",
@@ -185,9 +209,8 @@ def build_outbound(n, tag):
                 "public_key": n["pbk"],
                 "short_id": n.get("sid", ""),
             }
-        return ob
-    if t == "AnyTLS":
-        return {
+    elif t == "AnyTLS":
+        ob = {
             "type": "anytls",
             "tag": tag,
             "server": n["host"],
@@ -196,8 +219,8 @@ def build_outbound(n, tag):
             "domain_resolver": "ali",
             "tls": {"enabled": True, "server_name": n["sni"] or n["host"], "insecure": bool(n.get("insecure"))},
         }
-    if t == "Trojan":
-        return {
+    elif t == "Trojan":
+        ob = {
             "type": "trojan",
             "tag": tag,
             "server": n["host"],
@@ -206,8 +229,8 @@ def build_outbound(n, tag):
             "domain_resolver": "ali",
             "tls": {"enabled": True, "server_name": n["sni"] or n["host"], "insecure": bool(n.get("insecure"))},
         }
-    if t == "Shadowsocks":
-        return {
+    elif t == "Shadowsocks":
+        ob = {
             "type": "shadowsocks",
             "tag": tag,
             "server": n["host"],
@@ -216,7 +239,9 @@ def build_outbound(n, tag):
             "password": n["password"],
             "domain_resolver": "ali",
         }
-    return None
+    if ob and iface:
+        ob["bind_interface"] = iface
+    return ob
 
 
 def pick_free_ports(count):
@@ -238,7 +263,7 @@ def curl_download_mbs(port, url, max_t=4):
     p = subprocess.run(
         ["curl", "-sS", "--max-time", str(max_t), "-x", proxy, "-o", os.devnull,
          "-w", "%{http_code}|%{size_download}|%{speed_download}", url],
-        capture_output=True, text=True,
+        capture_output=True, text=True, creationflags=NO_WINDOW,
     )
     parts = p.stdout.strip().split("|")
     if len(parts) == 3 and parts[0] == "200" and float(parts[1]) > 0:
@@ -250,7 +275,7 @@ def probe_node(port):
     proxy = f"http://127.0.0.1:{port}"
     p = subprocess.run(
         ["curl", "-sS", "--max-time", "7", "-x", proxy, "https://1.1.1.1/cdn-cgi/trace"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, creationflags=NO_WINDOW,
     )
     if p.returncode != 0 or "ip=" not in p.stdout:
         return {"ok": False}
@@ -258,9 +283,9 @@ def probe_node(port):
     p2 = subprocess.run(
         ["curl", "-sS", "--max-time", "7", "-x", proxy, "-o", os.devnull,
          "-w", "%{http_code}:%{time_total}\n", "https://cp.cloudflare.com/generate_204",
-         "-o", "/dev/null" if os.name != "nt" else "NUL",
+         "-o", os.devnull,
          "-w", "%{http_code}:%{time_total}\n", "https://cp.cloudflare.com/generate_204"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, creationflags=NO_WINDOW,
     )
     rtts = []
     for line in p2.stdout.strip().splitlines():
@@ -330,8 +355,10 @@ class RocketRankWinApp:
             return default
 
     def _save_json(self, path, data):
-        with open(path, "w", encoding="utf-8") as f:
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
 
     def _build_ui(self):
         top = ttk.Frame(self.root, padding=12)
@@ -451,11 +478,15 @@ class RocketRankWinApp:
 
     def _scan_worker(self, sb_bin, nodes):
         try:
+            iface = detect_physical_interface_win()
             ports = pick_free_ports(len(nodes))
             inbounds, rules, port_map = [], [], {}
-            outbounds = [{"type": "direct", "tag": "direct"}]
+            direct_ob = {"type": "direct", "tag": "direct"}
+            if iface:
+                direct_ob["bind_interface"] = iface
+            outbounds = [direct_ob]
             for i, (n, port) in enumerate(zip(nodes, ports)):
-                ob = build_outbound(n, f"n{i:03d}")
+                ob = build_outbound(n, f"n{i:03d}", iface=iface)
                 if not ob:
                     continue
                 inbounds.append({"type": "mixed", "tag": f"in{i:03d}", "listen": "127.0.0.1", "listen_port": port})
@@ -474,7 +505,10 @@ class RocketRankWinApp:
             cfg_path = os.path.join(self.tmp_dir, "sb.json")
             with open(cfg_path, "w", encoding="utf-8") as f:
                 json.dump(cfg, f)
-            self.sb_proc = subprocess.Popen([sb_bin, "run", "-c", cfg_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.sb_proc = subprocess.Popen(
+                [sb_bin, "run", "-c", cfg_path],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW,
+            )
             time.sleep(0.8)
 
             self.q.put(("status", (0, len(port_map), f"第 1 阶段：并发探测 {len(port_map)} 个节点连通性与延迟...")))

@@ -305,8 +305,9 @@ class MainActivity : AppCompatActivity() {
                     val frag = if (l.contains("#")) URLDecoder.decode(l.substringAfter("#"), "UTF-8") else "SS"
                     val noFrag = l.removePrefix("ss://").substringBefore("#")
                     val hostPort = if (noFrag.contains("@")) noFrag.substringAfterLast("@") else continue
-                    val host = hostPort.substringBefore(":").trim('[', ']')
-                    val port = hostPort.substringAfter(":").substringBefore("/").toInt()
+                    val hpClean = hostPort.substringBefore("/").substringBefore("?")
+                    val host = hpClean.substringBeforeLast(":").trim('[', ']')
+                    val port = hpClean.substringAfterLast(":").toInt()
                     out.add(ProxyNode("Shadowsocks", frag, host, port, l))
                 } else {
                     val uri = Uri.parse(l)

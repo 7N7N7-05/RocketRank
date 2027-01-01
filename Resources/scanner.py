@@ -9,6 +9,7 @@ Never logs or persists passwords, UUIDs-as-secrets, publicKeys, or sub URLs.
 import argparse
 import collections
 import concurrent.futures
+from datetime import datetime
 import json
 import os
 import plistlib
@@ -904,8 +905,8 @@ def cmd_scan(args):
                     it["scam"] = p["scam"]
 
         # Persist history samples + 24-hour bucket stats for speed-tested nodes & finalize scores
-        now_ts = time.strftime("%Y-%m-%dT%H:%M:%S+08:00")
-        hour_key = str(int(time.strftime("%H")))
+        now_ts = datetime.now().astimezone().isoformat(timespec="seconds")
+        hour_key = str(datetime.now().hour)
         for n in speed_nodes:
             it = results_map[n["uuid"]]
             hk = it["hkey"]
@@ -1071,6 +1072,10 @@ def cmd_pin_top(args):
         sdata_str = str(sdata) if sdata and sdata != "$null" else ""
         if sdata_str != "":
             sub_and_nodes.append(ref)
+
+    if nmutstr_cls_uid is None:
+        emit("error", msg="未找到有效的 Shadowrocket 节点 UUID 结构")
+        sys.exit(1)
 
     base_weight = int(time.time()) + 100000
     pinned_refs = []
