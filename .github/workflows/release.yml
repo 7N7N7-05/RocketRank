@@ -1,0 +1,96 @@
+name: Build RocketRank (macOS, Windows, Android)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SINGBOX_VERSION: "1.14.13"
+
+jobs:
+  build-macos:
+    name: macOS (arm64 .app)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build RocketRank.app
+        run: bash Scripts/build.sh
+      - name: Package zip
+        run: ditto -c -k --sequesterRsrc --keepParent RocketRank.app RocketRank-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RocketRank-macOS-arm64
+          path: RocketRank-macOS-arm64.zip
+
+  build-windows:
+    name: Windows (x64 .exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyInstaller
+        run: pip install -r windows/requirements.txt
+      - name: Download sing-box windows-amd64
+        shell: pwsh
+        run: |
+          $url = "https://github.com/SagerNet/sing-box/releases/download/v$env:SINGBOX_VERSION/sing-box-$env:SINGBOX_VERSION-windows-amd64.zip"
+          Invoke-WebRequest -Uri $url -OutFile sing-box.zip
+          Expand-Archive -Path sing-box.zip -DestinationPath sb_tmp -Force
+          Copy-Item "sb_tmp/sing-box-$env:SINGBOX_VERSION-windows-amd64/sing-box.exe" "windows/sing-box.exe"
+          Remove-Item -Recurse -Force sing-box.zip, sb_tmp
+      - name: Build RocketRank-Windows-x64.exe
+        shell: pwsh
+        run: |
+          pyinstaller --onefile --windowed --name RocketRank-Windows-x64 `
+            --add-binary "windows/sing-box.exe;." `
+            windows/rocketrank_win.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RocketRank-Windows-x64
+          path: dist/RocketRank-Windows-x64.exe
+
+  build-android:
+    name: Android (arm64 .apk)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk RocketRank-Android-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RocketRank-Android-arm64
+          path: RocketRank-Android-arm64.apk
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ build-macos, build-windows, build-android ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/RocketRank-macOS-arm64.zip
+            artifacts/RocketRank-Windows-x64.exe
+            artifacts/RocketRank-Android-arm64.apk
+          generate_release_notes: true

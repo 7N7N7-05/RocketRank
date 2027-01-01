@@ -1,0 +1,33 @@
+# Built artifacts & binaries
+RocketRank.app/
+Resources/sing-box
+Resources/sing-box.tar.gz
+Resources/RocketRank.iconset/
+Resources/sb_tmp/
+windows/sing-box.exe
+dist/
+build/
+*.spec
+*.exe
+*.apk
+*.zip
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Personal / runtime data (NEVER commit!)
+ServerManager*
+*.backup
+*.bak
+*.snapshot
+history.json
+purity_cache.json
+debug.log
+.DS_Store
