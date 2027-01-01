@@ -3,12 +3,14 @@ package com.rocketrank.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
 import android.view.Gravity
+import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
@@ -21,6 +23,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
 import java.net.URLDecoder
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
@@ -46,9 +49,35 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var txtStatus: TextView
     private lateinit var listContainer: LinearLayout
+    private lateinit var spinnerLang: Spinner
 
     private val executor = Executors.newFixedThreadPool(8)
     private var rankedNodes: List<ProxyNode> = emptyList()
+
+    private val langCodes = listOf("zh", "en", "fr", "es", "ja")
+    private val langLabels = listOf("中文", "English", "Français", "Español", "日本語")
+
+    override fun attachBaseContext(newBase: Context) {
+        val prefs = newBase.getSharedPreferences("rocketrank_prefs", Context.MODE_PRIVATE)
+        val saved = prefs.getString("lang", null)
+        val code = if (saved != null && saved in listOf("zh", "en", "fr", "es", "ja")) {
+            saved
+        } else {
+            val sys = newBase.resources.configuration.locales[0].language.lowercase()
+            when {
+                sys.startsWith("zh") -> "zh"
+                sys.startsWith("ja") -> "ja"
+                sys.startsWith("fr") -> "fr"
+                sys.startsWith("es") -> "es"
+                else -> "en"
+            }
+        }
+        val locale = if (code == "zh") Locale.SIMPLIFIED_CHINESE else Locale(code)
+        Locale.setDefault(locale)
+        val config = Configuration(newBase.resources.configuration)
+        config.setLocale(locale)
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,22 +89,55 @@ class MainActivity : AppCompatActivity() {
         progressBar = findViewById(R.id.progressBar)
         txtStatus = findViewById(R.id.txtStatus)
         listContainer = findViewById(R.id.listContainer)
+        spinnerLang = findViewById(R.id.spinnerLang)
+
+        val prefs = getSharedPreferences("rocketrank_prefs", Context.MODE_PRIVATE)
+        val currentCode = prefs.getString("lang", null) ?: run {
+            val sys = resources.configuration.locales[0].language.lowercase()
+            when {
+                sys.startsWith("zh") -> "zh"
+                sys.startsWith("ja") -> "ja"
+                sys.startsWith("fr") -> "fr"
+                sys.startsWith("es") -> "es"
+                else -> "en"
+            }
+        }
+        val currentIdx = langCodes.indexOf(currentCode).coerceAtLeast(1)
+        spinnerLang.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, langLabels)
+        spinnerLang.setSelection(currentIdx, false)
+        spinnerLang.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val chosen = langCodes[position]
+                if (chosen != currentCode) {
+                    prefs.edit().putString("lang", chosen).apply()
+                    recreate()
+                }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
 
         btnScan.setOnClickListener { startScan() }
         btnCopyTop.setOnClickListener { copyTop6() }
     }
 
+    private fun tierLabel(code: String): String = when (code) {
+        "断" -> getString(R.string.tier_down)
+        "慢" -> getString(R.string.tier_slow)
+        "待测" -> getString(R.string.tier_pending)
+        else -> code
+    }
+
     private fun startScan() {
         val rawInput = inputSub.text.toString().trim()
         if (rawInput.isEmpty()) {
-            txtStatus.text = "请先粘贴订阅链接或分享链接"
+            txtStatus.text = getString(R.string.status_empty_input)
             return
         }
         btnScan.isEnabled = false
         btnCopyTop.isEnabled = false
         progressBar.progress = 0
         listContainer.removeAllViews()
-        txtStatus.text = "正在解析订阅..."
+        txtStatus.text = getString(R.string.status_parsing)
 
         Thread {
             try {
@@ -87,7 +149,7 @@ class MainActivity : AppCompatActivity() {
                 val nodes = parseSubscription(subText)
                 if (nodes.isEmpty()) {
                     runOnUiThread {
-                        txtStatus.text = "未解析到有效节点（支持 vless/anytls/trojan/ss 与 Base64）"
+                        txtStatus.text = getString(R.string.status_no_nodes)
                         btnScan.isEnabled = true
                     }
                     return@Thread
@@ -95,7 +157,7 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     progressBar.max = nodes.size
-                    txtStatus.text = "已解析 ${nodes.size} 个节点，正在测 TCP 延迟..."
+                    txtStatus.text = getString(R.string.status_probing_start, nodes.size)
                 }
 
                 // Parallel TCP handshake latency test
@@ -117,7 +179,7 @@ class MainActivity : AppCompatActivity() {
                             val d = doneCount.incrementAndGet()
                             runOnUiThread {
                                 progressBar.progress = d
-                                txtStatus.text = "测速进度 $d/${nodes.size}"
+                                txtStatus.text = getString(R.string.status_probing, d, nodes.size)
                             }
                             latch.countDown()
                         }
@@ -128,7 +190,7 @@ class MainActivity : AppCompatActivity() {
                 // Batch IP purity lookup via ip-api.com (up to 100 unique IPs)
                 val uniqueIps = nodes.map { it.resolvedIp }.filter { it.isNotEmpty() }.distinct().take(100)
                 if (uniqueIps.isNotEmpty()) {
-                    runOnUiThread { txtStatus.text = "正在核验 ${uniqueIps.size} 个节点入口 IP 属性..." }
+                    runOnUiThread { txtStatus.text = getString(R.string.status_checking_ip, uniqueIps.size) }
                     val ipMap = fetchIpInfoBatch(uniqueIps)
                     for (n in nodes) {
                         val info = ipMap[n.resolvedIp]
@@ -156,13 +218,13 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     renderResults(sorted)
                     val okCnt = sorted.count { it.tcpMs >= 0 }
-                    txtStatus.text = "完成 · $okCnt/${sorted.size} 可达（点任意行复制分享链接）"
+                    txtStatus.text = getString(R.string.status_done, okCnt, sorted.size)
                     btnScan.isEnabled = true
                     btnCopyTop.isEnabled = okCnt > 0
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    txtStatus.text = "出错：${e.message}"
+                    txtStatus.text = getString(R.string.status_error, e.message ?: "")
                     btnScan.isEnabled = true
                 }
             }
@@ -177,7 +239,7 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(20, 18, 20, 18)
                 setBackgroundColor(Color.parseColor("#111668F5"))
-                setOnClickListener { copyText(n.uri, "已复制「${n.title}」") }
+                setOnClickListener { copyText(n.uri, getString(R.string.toast_copied_one, n.title)) }
             }
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -192,11 +254,11 @@ class MainActivity : AppCompatActivity() {
                 else -> "#DC2626"
             }
             val tvTier = TextView(this).apply {
-                text = n.tier
+                text = tierLabel(n.tier)
                 setTextColor(Color.parseColor(badgeColor))
                 setTypeface(null, Typeface.BOLD)
                 textSize = 13f
-                width = 90
+                width = 112
             }
             val middle = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -209,8 +271,8 @@ class MainActivity : AppCompatActivity() {
                 maxLines = 1
             }
             val hostTag = when (n.hosting) {
-                false -> "非机房"
-                true -> "机房"
+                false -> getString(R.string.tag_non_dc)
+                true -> getString(R.string.tag_dc)
                 null -> ""
             }
             val meta = listOf(n.type, n.country, hostTag, n.isp.take(18)).filter { it.isNotEmpty() }.joinToString(" · ")
@@ -224,7 +286,7 @@ class MainActivity : AppCompatActivity() {
             middle.addView(tvMeta)
 
             val tvPing = TextView(this).apply {
-                text = if (n.tcpMs >= 0) "${n.tcpMs} ms" else "超时"
+                text = if (n.tcpMs >= 0) "${n.tcpMs} ms" else getString(R.string.tag_timeout)
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor(badgeColor))
@@ -240,7 +302,7 @@ class MainActivity : AppCompatActivity() {
     private fun copyTop6() {
         val top = rankedNodes.filter { it.tcpMs >= 0 }.take(6)
         if (top.isEmpty()) return
-        copyText(top.joinToString("\n") { it.uri }, "已复制延迟最优 Top ${top.size} 节点")
+        copyText(top.joinToString("\n") { it.uri }, getString(R.string.toast_copied_top, top.size))
     }
 
     private fun copyText(text: String, toastMsg: String) {

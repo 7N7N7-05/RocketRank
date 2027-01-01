@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px;
+    height: 640px;
+    overflow: hidden;
+    background: #060B16;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    color: #F4F7FC;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .canvas {
+    position: relative;
+    width: 1280px;
+    height: 640px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 52px 62px;
+    background:
+      radial-gradient(640px 420px at 14% 18%, rgba(23, 92, 245, 0.28), transparent 70%),
+      radial-gradient(560px 380px at 84% 24%, rgba(10, 184, 224, 0.24), transparent 72%),
+      radial-gradient(480px 340px at 72% 88%, rgba(16, 185, 129, 0.16), transparent 72%),
+      linear-gradient(145deg, #060B16 0%, #091124 55%, #060D1C 100%);
+  }
+
+  /* Subtle technical dot grid */
+  .grid-overlay {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+    background-size: 28px 28px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 78% at 50% 50%, #000 35%, transparent 100%);
+    mask-image: radial-gradient(ellipse 80% 78% at 50% 50%, #000 35%, transparent 100%);
+    pointer-events: none;
+  }
+
+  /* Top subtle accent bar */
+  .top-line {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #175CF5 0%, #0AB8E0 52%, #10B981 100%);
+    opacity: 0.9;
+  }
+
+  .left {
+    position: relative;
+    z-index: 2;
+    width: 536px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    padding: 8px 0;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .app-icon {
+    width: 66px;
+    height: 66px;
+    border-radius: 17px;
+    background: linear-gradient(135deg, #175CF5 0%, #0AB8E0 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow:
+      0 14px 32px rgba(10, 140, 232, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .brand-name {
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #FFFFFF;
+    line-height: 1;
+  }
+
+  .version-pill {
+    margin-left: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #38BDF8;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.30);
+    font-family: "SF Mono", ui-monospace, monospace;
+  }
+
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: -8px;
+  }
+
+  .headline {
+    font-size: 48px;
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    color: #F8FAFC;
+  }
+
+  .headline .accent {
+    background: linear-gradient(90deg, #60A5FA 0%, #22D3EE 55%, #34D399 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .subtitle-zh {
+    font-size: 22px;
+    font-weight: 600;
+    color: rgba(226, 232, 240, 0.88);
+    letter-spacing: 0.01em;
+    line-height: 1.4;
+  }
+
+  .subtitle-en {
+    font-size: 15.5px;
+    font-weight: 400;
+    color: rgba(148, 163, 184, 0.92);
+    line-height: 1.45;
+  }
+
+  .badges-row {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 11px;
+    border-radius: 10px;
+    font-size: 11.8px;
+    font-weight: 600;
+    color: #E2E8F0;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    white-space: nowrap;
+  }
+
+  .badge .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+
+  .footer-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    color: rgba(148, 163, 184, 0.88);
+    font-family: "SF Mono", ui-monospace, monospace;
+  }
+
+  .footer-meta .sep {
+    color: rgba(148, 163, 184, 0.35);
+  }
+
+  .footer-meta .author {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+    color: rgba(203, 213, 225, 0.88);
+    font-weight: 500;
+  }
+
+  /* Right mock window */
+  .right {
+    position: relative;
+    z-index: 2;
+    width: 576px;
+  }
+
+  .window {
+    width: 100%;
+    border-radius: 18px;
+    background: rgba(13, 21, 38, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow:
+      0 32px 72px rgba(0, 0, 0, 0.58),
+      0 0 0 1px rgba(56, 189, 248, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    backdrop-filter: blur(18px);
+  }
+
+  .win-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 16px;
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .lights {
+    display: flex;
+    gap: 7px;
+  }
+  .light { width: 11px; height: 11px; border-radius: 50%; }
+  .l-red { background: #FF5F57; }
+  .l-yel { background: #FEBC2E; }
+  .l-grn { background: #28C840; }
+
+  .nic-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.30);
+    color: #34D399;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .nic-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: #34D399;
+  }
+
+  .lang-chip {
+    font-size: 11px;
+    font-weight: 600;
+    color: #94A3B8;
+    font-family: "SF Mono", ui-monospace, monospace;
+  }
+
+  .win-body {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+
+  /* 3 mini hero KPI cards */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .kpi {
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .kpi.g { border-color: rgba(52, 211, 153, 0.30); }
+  .kpi.t { border-color: rgba(45, 212, 191, 0.30); }
+  .kpi.o { border-color: rgba(251, 146, 60, 0.30); }
+
+  .kpi-lbl {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #94A3B8;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .kpi-val {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi.g .kpi-val { color: #34D399; }
+  .kpi.t .kpi-val { color: #2DD4BF; }
+  .kpi.o .kpi-val { color: #FB923C; }
+  .kpi-sub {
+    font-size: 10px;
+    color: #64748B;
+    margin-top: 2px;
+  }
+
+  /* Node rows */
+  .table-head {
+    display: grid;
+    grid-template-columns: 40px 1fr 104px 50px 72px 44px;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #64748B;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 40px 1fr 104px 50px 72px 44px;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 10px;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.032);
+    border: 1px solid rgba(255, 255, 255, 0.065);
+  }
+  .row.active {
+    background: rgba(23, 92, 245, 0.13);
+    border-color: rgba(56, 189, 248, 0.30);
+  }
+
+  .tier {
+    font-size: 11px;
+    font-weight: 800;
+    text-align: center;
+    padding: 3px 0;
+    border-radius: 6px;
+  }
+  .tier.t0 { color: #34D399; background: rgba(16, 185, 129, 0.15); }
+  .tier.t1 { color: #60A5FA; background: rgba(59, 130, 246, 0.16); }
+
+  .node-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #F1F5F9;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .node-sub {
+    font-size: 9.8px;
+    color: #64748B;
+    font-family: "SF Mono", ui-monospace, monospace;
+    margin-top: 2px;
+    white-space: nowrap;
+  }
+
+  .spd-val {
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 4px;
+  }
+  .spd-val.green { color: #34D399; }
+  .spd-val.blue { color: #60A5FA; }
+  .bar-bg {
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+  }
+  .bar-fill.green { background: linear-gradient(90deg, #10B981, #34D399); }
+  .bar-fill.blue { background: linear-gradient(90deg, #3B82F6, #38BDF8); }
+
+  .rtt {
+    text-align: right;
+    font-size: 12px;
+    font-weight: 700;
+    color: #E2E8F0;
+    font-variant-numeric: tabular-nums;
+  }
+  .rtt.fast { color: #34D399; }
+
+  .purity-chip {
+    font-size: 10px;
+    font-weight: 700;
+    color: #2DD4BF;
+    background: rgba(45, 212, 191, 0.12);
+    border: 1px solid rgba(45, 212, 191, 0.24);
+    padding: 3px 7px;
+    border-radius: 6px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .purity-chip.warn {
+    color: #CBD5E1;
+    background: rgba(148, 163, 184, 0.12);
+    border-color: rgba(148, 163, 184, 0.20);
+  }
+
+  .ai-pills {
+    display: flex;
+    gap: 4px;
+    justify-content: center;
+  }
+  .ai-p {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    font-size: 9.5px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #34D399;
+    background: rgba(16, 185, 129, 0.16);
+  }
+
+  /* 24h Heatmap card */
+  .heatmap-box {
+    padding: 12px 12px 11px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .hm-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #CBD5E1;
+  }
+  .hm-head span.sub {
+    color: #64748B;
+    font-family: "SF Mono", ui-monospace, monospace;
+    font-weight: 500;
+    font-size: 10px;
+  }
+  .hm-row {
+    display: grid;
+    grid-template-columns: repeat(24, 1fr);
+    gap: 3px;
+    margin-bottom: 4px;
+  }
+  .hm-row:last-child { margin-bottom: 0; }
+  .cell {
+    height: 11px;
+    border-radius: 2.5px;
+  }
+  .c-g { background: #10B981; }
+  .c-b { background: #3B82F6; }
+  .c-o { background: #F59E0B; }
+  .c-r { background: rgba(239, 68, 68, 0.78); }
+  .c-n { background: rgba(148, 163, 184, 0.14); }
+</style>
+</head>
+<body>
+  <div class="canvas">
+    <div class="top-line"></div>
+    <div class="grid-overlay"></div>
+
+    <!-- Left Column -->
+    <div class="left">
+      <div class="brand-row">
+        <div class="app-icon">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none">
+            <path d="M21.8 2.2a1 1 0 0 0-1.08-.21L2.6 9.5a1 1 0 0 0 .06 1.88l6.9 2.3a1 1 0 0 1 .63.63l2.3 6.9a1 1 0 0 0 1.88.06l7.51-18.12a1 1 0 0 0-.08-.95Z" fill="#FFFFFF"/>
+          </svg>
+        </div>
+        <div class="brand-name">RocketRank</div>
+        <div class="version-pill">v1.1</div>
+      </div>
+
+      <div class="hero-copy">
+        <h1 class="headline">
+          Zero-disconnect<br>
+          <span class="accent">proxy node ranker.</span>
+        </h1>
+        <p class="subtitle-zh">不中断 VPN · 双 CDN 真测速 · IP 纯净度 · 24h 热力图</p>
+        <p class="subtitle-en">Real throughput via physical NIC bypass, Scam/ISP purity cross-checks, AI unlock detection &amp; hourly stability tracking.</p>
+
+        <div class="badges-row">
+          <div class="badge"><span class="dot" style="background:#38BDF8"></span>macOS · Windows · Android</div>
+          <div class="badge"><span class="dot" style="background:#34D399"></span>中 / EN / FR / ES / JA</div>
+          <div class="badge"><span class="dot" style="background:#FBBF24"></span>100% Local · Open Source</div>
+        </div>
+      </div>
+
+      <div class="footer-meta">
+        <span>github.com/7N7N7-05/RocketRank</span>
+        <span class="sep">·</span>
+        <span>MIT</span>
+        <span class="sep">·</span>
+        <span class="author">by Jack Chen (7N7N7-05)</span>
+      </div>
+    </div>
+
+    <!-- Right Column: Product Preview Card -->
+    <div class="right">
+      <div class="window">
+        <div class="win-bar">
+          <div class="lights">
+            <div class="light l-red"></div>
+            <div class="light l-yel"></div>
+            <div class="light l-grn"></div>
+          </div>
+          <div class="nic-pill"><span class="nic-dot"></span>en0 Direct · No VPN drop</div>
+          <div class="lang-chip">sing-box</div>
+        </div>
+
+        <div class="win-body">
+          <div class="kpi-row">
+            <div class="kpi g">
+              <div class="kpi-lbl"><span>Top Overall</span><span style="color:#34D399">T0</span></div>
+              <div class="kpi-val">6.42 MB/s</div>
+              <div class="kpi-sub">Pass 84% · 61ms</div>
+            </div>
+            <div class="kpi t">
+              <div class="kpi-lbl"><span>Cleanest IP</span><span style="color:#2DD4BF">T0</span></div>
+              <div class="kpi-val">Scam 0</div>
+              <div class="kpi-sub">Non-DC · Low Risk</div>
+            </div>
+            <div class="kpi o">
+              <div class="kpi-lbl"><span>Lowest RTT</span><span style="color:#FB923C">T1</span></div>
+              <div class="kpi-val">48 ms</div>
+              <div class="kpi-sub">Gemini &amp; OpenAI OK</div>
+            </div>
+          </div>
+
+          <div class="table-head">
+            <div>Tier</div>
+            <div>Node</div>
+            <div>Speed</div>
+            <div style="text-align:right">RTT</div>
+            <div style="text-align:center">Purity</div>
+            <div style="text-align:center">AI</div>
+          </div>
+
+          <div class="rows">
+            <div class="row active">
+              <div class="tier t0">T0</div>
+              <div>
+                <div class="node-name">🇺🇸 US-West-01</div>
+                <div class="node-sub">VLESS · HZ 5.8 / CF 7.0</div>
+              </div>
+              <div>
+                <div class="spd-val green">6.42 MB/s</div>
+                <div class="bar-bg"><div class="bar-fill green" style="width:92%"></div></div>
+              </div>
+              <div class="rtt fast">61 ms</div>
+              <div class="purity-chip">Scam 0</div>
+              <div class="ai-pills"><div class="ai-p">G</div><div class="ai-p">O</div></div>
+            </div>
+
+            <div class="row">
+              <div class="tier t0">T0</div>
+              <div>
+                <div class="node-name">🇹🇼 TW-Res-02</div>
+                <div class="node-sub">VLESS · HZ 3.9 / CF 4.2</div>
+              </div>
+              <div>
+                <div class="spd-val green">4.05 MB/s</div>
+                <div class="bar-bg"><div class="bar-fill green" style="width:72%"></div></div>
+              </div>
+              <div class="rtt fast">52 ms</div>
+              <div class="purity-chip">Non-DC</div>
+              <div class="ai-pills"><div class="ai-p">G</div><div class="ai-p">O</div></div>
+            </div>
+
+            <div class="row">
+              <div class="tier t1">T1</div>
+              <div>
+                <div class="node-name">🇯🇵 JP-Edge-03</div>
+                <div class="node-sub">AnyTLS · HZ 2.6 / CF 3.1</div>
+              </div>
+              <div>
+                <div class="spd-val blue">2.85 MB/s</div>
+                <div class="bar-bg"><div class="bar-fill blue" style="width:54%"></div></div>
+              </div>
+              <div class="rtt fast">48 ms</div>
+              <div class="purity-chip warn">Risk 0</div>
+              <div class="ai-pills"><div class="ai-p">G</div><div class="ai-p">O</div></div>
+            </div>
+          </div>
+
+          <div class="heatmap-box">
+            <div class="hm-head">
+              <span>24h Stability Heatmap · 24 小时时段热力图</span>
+              <span class="sub">00h → 23h</span>
+            </div>
+            <div class="hm-row">
+              <div class="cell c-g"></div><div class="cell c-g"></div><div class="cell c-g"></div><div class="cell c-g"></div>
+              <div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-g"></div><div class="cell c-g"></div>
+              <div class="cell c-g"></div><div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-g"></div>
+              <div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-g"></div><div class="cell c-b"></div>
+              <div class="cell c-g"></div><div class="cell c-g"></div><div class="cell c-g"></div><div class="cell c-o"></div>
+              <div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-g"></div><div class="cell c-g"></div>
+            </div>
+            <div class="hm-row">
+              <div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-b"></div><div class="cell c-g"></div>
+              <div class="cell c-g"></div><div class="cell c-b"></div><div class="cell c-b"></div><div class="cell c-g"></div>
+              <div class="cell c-b"></div><div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-b"></div>
+              <div class="cell c-o"></div><div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-g"></div>
+              <div class="cell c-b"></div><div class="cell c-o"></div><div class="cell c-b"></div><div class="cell c-b"></div>
+              <div class="cell c-g"></div><div class="cell c-b"></div><div class="cell c-b"></div><div class="cell c-g"></div>
+            </div>
+            <div class="hm-row">
+              <div class="cell c-g"></div><div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-o"></div>
+              <div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-b"></div><div class="cell c-o"></div>
+              <div class="cell c-r"></div><div class="cell c-o"></div><div class="cell c-b"></div><div class="cell c-b"></div>
+              <div class="cell c-g"></div><div class="cell c-b"></div><div class="cell c-o"></div><div class="cell c-r"></div>
+              <div class="cell c-o"></div><div class="cell c-b"></div><div class="cell c-g"></div><div class="cell c-g"></div>
+              <div class="cell c-b"></div><div class="cell c-b"></div><div class="cell c-n"></div><div class="cell c-n"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

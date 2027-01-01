@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">RocketRank</string>
+    <string name="subtitle">Test de nœuds · Latence TCP · Pureté IP</string>
+    <string name="input_hint">Collez une URL d\'abonnement (https://...) ou des liens</string>
+    <string name="btn_scan">Scanner</string>
+    <string name="btn_copy_top6">Copier Top 6</string>
+    <string name="status_ready">Prêt · Touchez une ligne pour copier le lien</string>
+    <string name="status_empty_input">Collez d\'abord une URL d\'abonnement ou un lien</string>
+    <string name="status_parsing">Analyse de l\'abonnement...</string>
+    <string name="status_no_nodes">Aucun nœud valide (vless/anytls/trojan/ss &amp; Base64)</string>
+    <string name="status_probing_start">%1$d nœuds analysés, test TCP en cours...</string>
+    <string name="status_probing">Progression %1$d/%2$d</string>
+    <string name="status_checking_ip">Vérification du type IP pour %1$d adresses...</string>
+    <string name="status_done">Terminé · %1$d/%2$d accessibles (touchez pour copier)</string>
+    <string name="status_error">Erreur : %1$s</string>
+    <string name="toast_copied_one">« %1$s » copié</string>
+    <string name="toast_copied_top">Top %1$d nœuds les plus rapides copiés</string>
+    <string name="tag_non_dc">Non-DC</string>
+    <string name="tag_dc">DC</string>
+    <string name="tag_timeout">EXP</string>
+    <string name="tier_down">HS</string>
+    <string name="tier_slow">Lent</string>
+    <string name="tier_pending">Nouv.</string>
+    <string name="dev_credit">Développé par Jack Chen (7N7N7-05)</string>
+</resources>

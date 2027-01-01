@@ -23,9 +23,9 @@ cat <<'PLIST' > "$APP/Contents/Info.plist"
     <key>CFBundleIdentifier</key>
     <string>com.rocketrank.app</string>
     <key>CFBundleVersion</key>
-    <string>1.0.0</string>
+    <string>1.1.0</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0</string>
+    <string>1.1</string>
     <key>CFBundleExecutable</key>
     <string>RocketRank</string>
     <key>CFBundlePackageType</key>
@@ -61,6 +61,7 @@ chmod +x "$APP/Contents/Resources/sing-box"
 echo "=== 4. Compile SwiftUI binary ==="
 swiftc -O -parse-as-library -swift-version 5 -target arm64-apple-macosx14.0 \
   -framework SwiftUI -framework AppKit \
+  "$PROJ/Sources/Localization.swift" \
   "$PROJ/Sources/RocketRankApp.swift" \
   -o "$APP/Contents/MacOS/RocketRank"
 

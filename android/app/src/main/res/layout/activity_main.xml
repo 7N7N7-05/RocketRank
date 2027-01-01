@@ -5,18 +5,31 @@
     android:orientation="vertical"
     android:padding="16dp">
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="RocketRank"
-        android:textSize="24sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/app_name"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/spinnerLang"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:text="订阅节点测速 · TCP/TLS 延迟 · 出口 IP 纯净度"
+        android:text="@string/subtitle"
         android:textColor="#666666"
         android:textSize="13sp" />
 
@@ -25,7 +38,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:hint="粘贴订阅链接（https://...）或节点分享链接"
+        android:hint="@string/input_hint"
         android:inputType="textMultiLine"
         android:maxLines="3"
         android:textSize="13sp" />
@@ -41,7 +54,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="开始扫描" />
+            android:text="@string/btn_scan" />
 
         <Space
             android:layout_width="8dp"
@@ -52,7 +65,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:enabled="false"
-            android:text="复制 Top 6" />
+            android:text="@string/btn_copy_top6" />
     </LinearLayout>
 
     <ProgressBar
@@ -67,7 +80,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="就绪 · 点击任意结果行即可复制该节点链接"
+        android:text="@string/status_ready"
         android:textColor="#555555"
         android:textSize="12sp" />
 
@@ -83,4 +96,13 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
     </ScrollView>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:text="@string/dev_credit"
+        android:textColor="#888888"
+        android:textSize="11sp" />
 </LinearLayout>

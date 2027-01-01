@@ -48,6 +48,160 @@ _tmp_dir = None
 _stop_requested = False
 
 
+def _detect_lang():
+    for env_k in ("ROCKETRANK_LANG", "LC_ALL", "LANG"):
+        val = (os.environ.get(env_k) or "").lower()
+        if val.startswith("zh"):
+            return "zh"
+        if val.startswith("ja"):
+            return "ja"
+        if val.startswith("fr"):
+            return "fr"
+        if val.startswith("es"):
+            return "es"
+        if val.startswith("en"):
+            return "en"
+    return "en"
+
+
+_LANG = _detect_lang()
+
+_STRS = {
+    "no_singbox": {
+        "zh": "未找到内置 sing-box 内核",
+        "en": "Bundled sing-box binary not found",
+        "fr": "Binaire sing-box intégré introuvable",
+        "es": "No se encontró el binario sing-box integrado",
+        "ja": "内蔵 sing-box バイナリが見つかりません",
+    },
+    "no_sr": {
+        "zh": "找不到 Shadowrocket 数据文件：{path}",
+        "en": "Shadowrocket data file not found: {path}",
+        "fr": "Fichier Shadowrocket introuvable : {path}",
+        "es": "Archivo de Shadowrocket no encontrado: {path}",
+        "ja": "Shadowrocket のデータファイルが見つかりません：{path}",
+    },
+    "sb_check_fail": {
+        "zh": "sing-box 配置校验失败: {err}",
+        "en": "sing-box config validation failed: {err}",
+        "fr": "Échec de validation sing-box : {err}",
+        "es": "Error al validar config de sing-box: {err}",
+        "ja": "sing-box 設定の検証に失敗しました：{err}",
+    },
+    "sb_start_fail": {
+        "zh": "sing-box 启动失败: {err}",
+        "en": "sing-box failed to start: {err}",
+        "fr": "Échec du démarrage de sing-box : {err}",
+        "es": "Error al iniciar sing-box: {err}",
+        "ja": "sing-box の起動に失敗しました：{err}",
+    },
+    "active_err": {
+        "zh": "无法连接当前代理端口",
+        "en": "Cannot reach active proxy port",
+        "fr": "Impossible de joindre le port proxy actif",
+        "es": "No se puede conectar al puerto proxy activo",
+        "ja": "現在のプロキシポートに接続できません",
+    },
+    "scan_start": {
+        "zh": "绑定物理网卡 {iface} 直连扫描（不中断 VPN）...",
+        "en": "Scanning directly via {iface} (VPN stays connected)...",
+        "fr": "Scan direct via {iface} (VPN maintenu)...",
+        "es": "Escaneo directo vía {iface} (sin cortar VPN)...",
+        "ja": "物理NIC {iface} に直結してスキャン中（VPN維持）...",
+    },
+    "phase_conn": {
+        "zh": "第 1 阶段：探测 {total} 个节点连通性、延迟与出口 IP...",
+        "en": "Phase 1: Probing {total} nodes for reachability, RTT & exit IP...",
+        "fr": "Phase 1 : Test de {total} nœuds (latence et IP de sortie)...",
+        "es": "Fase 1: Probando {total} nodos (latencia e IP de salida)...",
+        "ja": "フェーズ1：{total} ノードの疎通・遅延・出口IPを確認中...",
+    },
+    "prog_conn": {
+        "zh": "连通性 {cur}/{total} · {title}",
+        "en": "Probe {cur}/{total} · {title}",
+        "fr": "Sonde {cur}/{total} · {title}",
+        "es": "Sondeo {cur}/{total} · {title}",
+        "ja": "疎通 {cur}/{total} · {title}",
+    },
+    "phase_purity": {
+        "zh": "第 2 阶段：核验 {total} 个独立出口 IP 纯净度...",
+        "en": "Phase 2: Checking purity for {total} unique exit IPs...",
+        "fr": "Phase 2 : Vérification de la pureté de {total} IP uniques...",
+        "es": "Fase 2: Verificando pureza de {total} IP únicas...",
+        "ja": "フェーズ2：{total} 個の出口IPの純度を確認中...",
+    },
+    "phase_speed": {
+        "zh": "第 3 阶段：串行双源测速（第 {rnum}/{rounds} 轮，共 {total} 个节点）...",
+        "en": "Phase 3: Sequential dual-CDN speed test (round {rnum}/{rounds}, {total} nodes)...",
+        "fr": "Phase 3 : Test de débit séquentiel double CDN (tour {rnum}/{rounds}, {total} nœuds)...",
+        "es": "Fase 3: Prueba de velocidad doble CDN secuencial (ronda {rnum}/{rounds}, {total} nodos)...",
+        "ja": "フェーズ3：直列デュアルCDN速度計測（第{rnum}/{rounds}回・{total}件）...",
+    },
+    "prog_speed": {
+        "zh": "测速 {step}/{total} · {title} → HZ {hz:.2f} / CF {cf:.2f} MB/s",
+        "en": "Speed {step}/{total} · {title} → HZ {hz:.2f} / CF {cf:.2f} MB/s",
+        "fr": "Débit {step}/{total} · {title} → HZ {hz:.2f} / CF {cf:.2f} MB/s",
+        "es": "Vel. {step}/{total} · {title} → HZ {hz:.2f} / CF {cf:.2f} MB/s",
+        "ja": "計測 {step}/{total} · {title} → HZ {hz:.2f} / CF {cf:.2f} MB/s",
+    },
+    "phase_ai": {
+        "zh": "第 4 阶段：检测 {total} 个节点的 Gemini / OpenAI 解锁与 Scamalytics...",
+        "en": "Phase 4: Checking Gemini / OpenAI unlock & Scamalytics for {total} nodes...",
+        "fr": "Phase 4 : Test Gemini / OpenAI et Scamalytics pour {total} nœuds...",
+        "es": "Fase 4: Comprobando Gemini / OpenAI y Scamalytics en {total} nodos...",
+        "ja": "フェーズ4：{total} ノードの Gemini / OpenAI 判定と Scamalytics を確認中...",
+    },
+    "node_not_found": {
+        "zh": "未在 Shadowrocket 中找到该节点",
+        "en": "Node not found in Shadowrocket",
+        "fr": "Nœud introuvable dans Shadowrocket",
+        "es": "Nodo no encontrado en Shadowrocket",
+        "ja": "Shadowrocket 内に該当ノードが見つかりません",
+    },
+    "selected_ok": {
+        "zh": "已选中「{title}」并重启 Shadowrocket 界面。请点一下 Shadowrocket 开关（关→开）让底层隧道生效。",
+        "en": "Selected \"{title}\" and relaunched Shadowrocket. Toggle Shadowrocket off→on to apply.",
+        "fr": "« {title} » sélectionné et Shadowrocket relancé. Désactivez puis réactivez l'interrupteur.",
+        "es": "«{title}» seleccionado y Shadowrocket reiniciado. Apague y encienda el interruptor.",
+        "ja": "「{title}」を選択して Shadowrocket を再起動しました。スイッチを入れ直して反映してください。",
+    },
+    "pin_empty": {
+        "zh": "没有要置顶的节点",
+        "en": "No nodes to pin",
+        "fr": "Aucun nœud à épingler",
+        "es": "No hay nodos para fijar",
+        "ja": "固定するノードがありません",
+    },
+    "pin_no_uuid_cls": {
+        "zh": "未找到有效的 Shadowrocket 节点 UUID 结构",
+        "en": "Valid Shadowrocket UUID class not found",
+        "fr": "Structure UUID Shadowrocket valide introuvable",
+        "es": "No se encontró estructura UUID válida en Shadowrocket",
+        "ja": "有効な Shadowrocket UUID 構造が見つかりません",
+    },
+    "pin_unmatched": {
+        "zh": "未匹配到可置顶的节点",
+        "en": "No matching nodes found to pin",
+        "fr": "Aucun nœud correspondant à épingler",
+        "es": "No se encontraron nodos coincidentes para fijar",
+        "ja": "固定対象に一致するノードがありません",
+    },
+    "pin_ok": {
+        "zh": "已置顶 {count} 个今日推荐节点并折叠订阅。请在 Shadowrocket 开关（关→开）切换生效。",
+        "en": "Pinned {count} recommended nodes and folded subscriptions. Toggle Shadowrocket off→on.",
+        "fr": "{count} nœuds recommandés épinglés et abonnements repliés. Relancez l'interrupteur Shadowrocket.",
+        "es": "Se fijaron {count} nodos recomendados y se plegaron las suscripciones. Reinicie el interruptor.",
+        "ja": "おすすめ {count} ノードを固定し購読を折りたたみました。Shadowrocket のスイッチを入れ直してください。",
+    },
+}
+
+
+def tr(key: str, **kwargs) -> str:
+    entry = _STRS.get(key, {})
+    tpl = entry.get(_LANG) or entry.get("en") or key
+    return tpl.format(**kwargs) if kwargs else tpl
+
+
 def emit(event: str, **kwargs):
     payload = {"event": event, **kwargs}
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
@@ -100,7 +254,7 @@ def find_singbox_bin(explicit=None):
     found = shutil.which("sing-box")
     if found:
         return found
-    raise FileNotFoundError("未找到内置 sing-box 内核")
+    raise FileNotFoundError(tr("no_singbox"))
 
 
 def detect_physical_interface():
@@ -217,7 +371,7 @@ def resolve_server_manager_path(for_write=False):
 def load_shadowrocket_nodes():
     sr_path, using_snapshot = resolve_server_manager_path(for_write=False)
     if not os.path.isfile(sr_path):
-        raise FileNotFoundError(f"找不到 Shadowrocket 数据文件：{sr_path}")
+        raise FileNotFoundError(tr("no_sr", path=sr_path))
     with open(sr_path, "rb") as f:
         data = plistlib.loads(f.read())
     objs = data["$objects"]
@@ -470,7 +624,7 @@ def start_singbox(nodes, sb_bin, iface):
 
     chk = subprocess.run([sb_bin, "check", "-c", cfg_path], capture_output=True, text=True)
     if chk.returncode != 0:
-        raise RuntimeError(f"sing-box 配置校验失败: {(chk.stderr or chk.stdout)[:200]}")
+        raise RuntimeError(tr("sb_check_fail", err=(chk.stderr or chk.stdout)[:200]))
 
     _sb_proc = subprocess.Popen(
         [sb_bin, "run", "-c", cfg_path],
@@ -484,7 +638,7 @@ def start_singbox(nodes, sb_bin, iface):
         while time.time() < deadline:
             if _sb_proc.poll() is not None:
                 err = _sb_proc.stderr.read().decode("utf-8", errors="ignore")[:200]
-                raise RuntimeError(f"sing-box 启动失败: {err}")
+                raise RuntimeError(tr("sb_start_fail", err=err))
             try:
                 with socket.create_connection(("127.0.0.1", sample_port), timeout=0.2):
                     break
@@ -769,7 +923,7 @@ def cmd_check_active(args):
         kv = dict(line.split("=", 1) for line in p.stdout.strip().splitlines() if "=" in line)
         emit("active", ok=True, ip=kv.get("ip", ""), loc=kv.get("loc", ""), colo=kv.get("colo", ""), active_uuid=read_active_uuid())
     else:
-        emit("active", ok=False, err="无法连接当前代理端口", active_uuid=read_active_uuid())
+        emit("active", ok=False, err=tr("active_err"), active_uuid=read_active_uuid())
 
 
 def cmd_scan(args):
@@ -796,7 +950,7 @@ def cmd_scan(args):
         rounds = 1
         do_cf = True
 
-    emit("start", mode=mode, interface=iface, total=len(targets), active_uuid=active_uuid, msg=f"绑定物理网卡 {iface} 直连扫描（不中断 VPN）...")
+    emit("start", mode=mode, interface=iface, total=len(targets), active_uuid=active_uuid, msg=tr("scan_start", iface=iface))
 
     try:
         port_map = start_singbox(targets, sb_bin, iface)
@@ -804,7 +958,7 @@ def cmd_scan(args):
         results_map = {}
 
         # Phase 1: Connectivity + warm RTT + Exit IP (parallel!)
-        emit("phase", phase="connectivity", msg=f"第 1 阶段：探测 {len(valid_targets)} 个节点连通性、延迟与出口 IP...")
+        emit("phase", phase="connectivity", msg=tr("phase_conn", total=len(valid_targets)))
         done = 0
         workers = 16 if len(valid_targets) > 20 else min(8, max(len(valid_targets), 1))
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
@@ -826,7 +980,7 @@ def cmd_scan(args):
                 item["openai"] = ""
                 results_map[n["uuid"]] = item
                 emit("progress", current=done, total=len(valid_targets), phase="connectivity",
-                     msg=f"连通性 {done}/{len(valid_targets)} · {n['title']}")
+                     msg=tr("prog_conn", cur=done, total=len(valid_targets), title=n["title"]))
                 if mode == "full":
                     emit("node_update", node=item)
 
@@ -835,7 +989,7 @@ def cmd_scan(args):
         # Phase 2: Batch IP purity lookup
         unique_ips = sorted({results_map[n["uuid"]]["exit_ip"] for n in ok_nodes if results_map[n["uuid"]].get("exit_ip")})
         if unique_ips:
-            emit("phase", phase="purity", msg=f"第 2 阶段：核验 {len(unique_ips)} 个独立出口 IP 纯净度...")
+            emit("phase", phase="purity", msg=tr("phase_purity", total=len(unique_ips)))
             purity_cache = fetch_purity_for_ips(unique_ips, purity_cache)
             for n in ok_nodes:
                 it = results_map[n["uuid"]]
@@ -865,7 +1019,7 @@ def cmd_scan(args):
         total_spd_steps = len(speed_nodes) * rounds
         step = 0
         for rnum in range(1, rounds + 1):
-            emit("phase", phase="speed", msg=f"第 3 阶段：串行双源测速（第 {rnum}/{rounds} 轮，共 {len(speed_nodes)} 个节点）...")
+            emit("phase", phase="speed", msg=tr("phase_speed", rnum=rnum, rounds=rounds, total=len(speed_nodes)))
             for n in speed_nodes:
                 if _stop_requested:
                     return
@@ -883,12 +1037,12 @@ def cmd_scan(args):
                 it["score"], it["tier"] = compute_score_and_tier(it)
                 step += 1
                 emit("progress", current=step, total=total_spd_steps, phase="speed",
-                     msg=f"测速 {step}/{total_spd_steps} · {n['title']} → HZ {hz_avg:.2f} / CF {(it['cf_samples'][-1] if do_cf else 0):.2f} MB/s")
+                     msg=tr("prog_speed", step=step, total=total_spd_steps, title=n["title"], hz=hz_avg, cf=(it["cf_samples"][-1] if do_cf else 0.0)))
                 emit("node_update", node=it)
 
         # Phase 4: AI unlock checks (parallel) + Scamalytics for top candidates
         if speed_nodes:
-            emit("phase", phase="ai", msg=f"第 4 阶段：检测 {len(speed_nodes)} 个节点的 Gemini / OpenAI 解锁与 Scamalytics...")
+            emit("phase", phase="ai", msg=tr("phase_ai", total=len(speed_nodes)))
             with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
                 futs = {ex.submit(check_ai_unlock, port_map[n["uuid"]]): n for n in speed_nodes}
                 for fut in concurrent.futures.as_completed(futs):
@@ -1008,7 +1162,7 @@ def cmd_select(args):
     nodes, _, _ = load_shadowrocket_nodes()
     match = next((n for n in nodes if n["uuid"] == target_uuid), None)
     if not match:
-        emit("error", msg=f"未在 Shadowrocket 中找到该节点")
+        emit("error", msg=tr("node_not_found"))
         sys.exit(1)
     bak = backup_server_manager()
     with open(SR_META_PATH, "wb") as f:
@@ -1017,13 +1171,13 @@ def cmd_select(args):
         f.write(target_uuid)
     restart_shadowrocket_gui()
     emit("selected", ok=True, uuid=target_uuid, title=match["title"], backup=bak,
-         msg=f"已选中「{match['title']}」并重启 Shadowrocket 界面。请点一下 Shadowrocket 开关（关→开）让底层隧道生效。")
+         msg=tr("selected_ok", title=match["title"]))
 
 
 def cmd_pin_top(args):
     items = json.loads(args.items_json)  # [{"uuid": "...", "label": "..."}, ...]
     if not items:
-        emit("error", msg="没有要置顶的节点")
+        emit("error", msg=tr("pin_empty"))
         sys.exit(1)
     bak = backup_server_manager()
     subprocess.run(["osascript", "-e", 'tell application "Shadowrocket" to quit'], capture_output=True)
@@ -1074,7 +1228,7 @@ def cmd_pin_top(args):
             sub_and_nodes.append(ref)
 
     if nmutstr_cls_uid is None:
-        emit("error", msg="未找到有效的 Shadowrocket 节点 UUID 结构")
+        emit("error", msg=tr("pin_no_uuid_cls"))
         sys.exit(1)
 
     base_weight = int(time.time()) + 100000
@@ -1098,7 +1252,7 @@ def cmd_pin_top(args):
         pinned_refs.append(add_obj(new_obj))
 
     if not pinned_refs:
-        emit("error", msg="未匹配到可置顶的节点")
+        emit("error", msg=tr("pin_unmatched"))
         sys.exit(1)
 
     root["NS.objects"] = pinned_refs + sub_and_nodes
@@ -1116,11 +1270,13 @@ def cmd_pin_top(args):
 
     subprocess.run(["open", "-a", "Shadowrocket"], capture_output=True)
     emit("pinned", ok=True, count=len(pinned_refs), first_uuid=first_uuid, backup=bak,
-         msg=f"已置顶 {len(pinned_refs)} 个今日推荐节点并折叠订阅。请在 Shadowrocket 开关（关→开）切换生效。")
+         msg=tr("pin_ok", count=len(pinned_refs)))
 
 
 def main():
+    global _LANG
     parser = argparse.ArgumentParser()
+    parser.add_argument("--lang", choices=["zh", "en", "fr", "es", "ja"], default=None)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("list")
@@ -1137,6 +1293,8 @@ def main():
     ppin.add_argument("--items-json", required=True)
 
     args = parser.parse_args()
+    if args.lang:
+        _LANG = args.lang
     try:
         if args.cmd == "list":
             cmd_list(args)

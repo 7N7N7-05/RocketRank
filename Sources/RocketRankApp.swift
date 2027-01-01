@@ -10,36 +10,26 @@ enum ScanMode: String, CaseIterable, Identifiable {
     case full = "full"
 
     var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .pinned: return "晨间快扫"
-        case .smart: return "精选巡检"
-        case .full: return "全量扫描"
-        }
-    }
-    var hint: String {
-        switch self {
-        case .pinned: return "置顶节点 · 2 轮双源（约 35 秒）"
-        case .smart: return "置顶 + 各区抽样（约 60 秒）"
-        case .full: return "全部节点测通 + Top 15 双源（约 2–3 分钟）"
-        }
-    }
+    func title(_ l10n: L10n) -> String { l10n.scanModeTitle(self) }
+    func hint(_ l10n: L10n) -> String { l10n.scanModeHint(self) }
 }
 
 enum FilterMode: String, CaseIterable, Identifiable {
-    case all = "全部"
-    case pinned = "置顶"
-    case good = "T0/T1"
-    case pure = "干净IP"
+    case all = "all"
+    case pinned = "pinned"
+    case good = "good"
+    case pure = "pure"
     var id: String { rawValue }
+    func title(_ l10n: L10n) -> String { l10n.filterTitle(self) }
 }
 
 enum SortMode: String, CaseIterable, Identifiable {
-    case score = "综合分"
-    case speed = "当前速度"
-    case histMed = "历史中位"
-    case latency = "延迟"
+    case score = "score"
+    case speed = "speed"
+    case histMed = "histMed"
+    case latency = "latency"
     var id: String { rawValue }
+    func title(_ l10n: L10n) -> String { l10n.sortTitle(self) }
 }
 
 struct NodeItem: Identifiable, Hashable {
@@ -157,18 +147,8 @@ struct NodeItem: Identifiable, Hashable {
         return false
     }
 
-    var purityLabel: String {
-        if let s = scam {
-            if s == 0 { return hosting == false ? "Scam 0 · 非机房" : "Scam 0" }
-            if s <= 5 { return "Scam \(s)" }
-            return "Scam \(s) 偏高"
-        }
-        if pcRisk == 0 {
-            if pcType == "Residential" { return "住宅 · 低风险" }
-            return hosting == false ? "非机房 · 风险0" : "风险 0"
-        }
-        if pcRisk != nil { return "机房 · 风险\(pcRisk!)" }
-        return "待测"
+    func purityLabel(_ l10n: L10n) -> String {
+        l10n.purityLabel(scam: scam, pcRisk: pcRisk, pcType: pcType, hosting: hosting)
     }
 
     var flagEmoji: String {
@@ -200,6 +180,19 @@ struct NodeItem: Identifiable, Hashable {
 
 @MainActor
 final class ScannerViewModel: ObservableObject {
+    @Published var language: AppLanguage = AppLanguage.loadSaved() {
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: "appLanguage")
+            if !isScanning && !hasFreshScan {
+                statusMessage = l10n.statusReady
+            }
+            if activeUUID.isEmpty && (activeIP == "检测中..." || activeIP == "Checking..." || activeIP == "Vérification..." || activeIP == "Comprobando..." || activeIP == "確認中...") {
+                activeIP = l10n.checking
+            }
+        }
+    }
+    var l10n: L10n { L10n(lang: language) }
+
     @Published var nodes: [NodeItem] = []
     @Published var scanMode: ScanMode = .pinned
     @Published var filterMode: FilterMode = .all
@@ -207,14 +200,14 @@ final class ScannerViewModel: ObservableObject {
     @Published var searchText: String = ""
 
     @Published var isScanning: Bool = false
-    @Published var statusMessage: String = "就绪 · 不中断 VPN，直接绑定物理网卡扫描"
+    @Published var statusMessage: String = L10n(lang: AppLanguage.loadSaved()).statusReady
     @Published var phaseText: String = ""
     @Published var progressCurrent: Int = 0
     @Published var progressTotal: Int = 0
     @Published var elapsedSeconds: Int = 0
 
     @Published var physicalInterface: String = "en0"
-    @Published var activeIP: String = "检测中..."
+    @Published var activeIP: String = L10n(lang: AppLanguage.loadSaved()).checking
     @Published var activeLoc: String = ""
     @Published var activeUUID: String = ""
     @Published var totalNodesCount: Int = 0
@@ -352,18 +345,18 @@ final class ScannerViewModel: ObservableObject {
                 self.nextHourlyScanSec -= 1
                 if self.nextHourlyScanSec <= 0 {
                     self.nextHourlyScanSec = 3600
-                    self.showToast("每小时自动巡检开始（仅测置顶节点，不中断 VPN）")
+                    self.showToast(self.l10n.hourlyAutoStartToast)
                     self.startScan(overrideMode: .pinned)
                 }
             }
         }
-        showToast("已开启每小时自动巡检：每 60 分钟记录一次 24h 时段稳定度")
+        showToast(l10n.hourlyEnabledToast)
     }
 
     private func stopHourlyScheduler() {
         hourlyTimer?.invalidate()
         hourlyTimer = nil
-        showToast("已关闭每小时自动巡检")
+        showToast(l10n.hourlyDisabledToast)
     }
 
     func refreshList() {
@@ -382,7 +375,7 @@ final class ScannerViewModel: ObservableObject {
                     }
                 }
             } else if evt == "error" {
-                self.errorMessage = json["msg"] as? String ?? "读取节点列表失败"
+                self.errorMessage = json["msg"] as? String ?? self.l10n.listLoadFailed
             }
         }
     }
@@ -391,10 +384,10 @@ final class ScannerViewModel: ObservableObject {
         runOneShot(args: ["check-active"]) { [weak self] json in
             guard let self = self else { return }
             if json["ok"] as? Bool == true {
-                self.activeIP = json["ip"] as? String ?? "未知"
+                self.activeIP = json["ip"] as? String ?? "—"
                 self.activeLoc = json["loc"] as? String ?? ""
             } else {
-                self.activeIP = "未检测到代理"
+                self.activeIP = self.l10n.noProxyDetected
                 self.activeLoc = ""
             }
         }
@@ -417,8 +410,8 @@ final class ScannerViewModel: ObservableObject {
         progressCurrent = 0
         progressTotal = 1
         elapsedSeconds = 0
-        phaseText = "正在启动隔离内核（不中断 VPN）..."
-        statusMessage = "扫描进行中..."
+        phaseText = l10n.statusStarting
+        statusMessage = l10n.statusScanning
 
         // Keep existing pinned list visible; clear old transient results when scan starts
         for i in nodes.indices {
@@ -439,7 +432,7 @@ final class ScannerViewModel: ObservableObject {
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        proc.arguments = [scannerScriptPath, "scan", "--mode", runMode.rawValue, "--singbox", singboxPath]
+        proc.arguments = [scannerScriptPath, "--lang", language.rawValue, "scan", "--mode", runMode.rawValue, "--singbox", singboxPath]
 
         let pipe = Pipe()
         proc.standardOutput = pipe
@@ -467,11 +460,11 @@ final class ScannerViewModel: ObservableObject {
                 if self.isScanning {
                     self.isScanning = false
                     if p.terminationStatus == 0 {
-                        self.statusMessage = "扫描完成"
+                        self.statusMessage = self.l10n.statusDone
                     } else if p.terminationStatus == 130 || p.terminationReason == .uncaughtSignal {
-                        self.statusMessage = "已停止扫描"
+                        self.statusMessage = self.l10n.statusStopped
                     } else if self.errorMessage == nil {
-                        self.statusMessage = "扫描结束（状态码 \(p.terminationStatus)）"
+                        self.statusMessage = self.l10n.statusEndedCode(p.terminationStatus)
                     }
                 }
             }
@@ -482,8 +475,8 @@ final class ScannerViewModel: ObservableObject {
         } catch {
             timer?.invalidate()
             isScanning = false
-            errorMessage = "启动扫描失败：\(error.localizedDescription)"
-            statusMessage = "扫描启动失败"
+            errorMessage = l10n.startFailedErr(error.localizedDescription)
+            statusMessage = l10n.statusStartFailed
         }
     }
 
@@ -495,7 +488,7 @@ final class ScannerViewModel: ObservableObject {
         timer = nil
         isScanning = false
         phaseText = ""
-        statusMessage = "已取消扫描，临时配置已清理"
+        statusMessage = l10n.statusCancelled
     }
 
     private func consumeStreamChunk(_ chunk: Data) {
@@ -514,7 +507,7 @@ final class ScannerViewModel: ObservableObject {
         switch evt {
         case "start":
             physicalInterface = obj["interface"] as? String ?? physicalInterface
-            phaseText = obj["msg"] as? String ?? "准备中..."
+            phaseText = obj["msg"] as? String ?? l10n.preparing
         case "phase":
             phaseText = obj["msg"] as? String ?? ""
             progressCurrent = 0
@@ -538,7 +531,7 @@ final class ScannerViewModel: ObservableObject {
             let testedCount = obj["tested_count"] as? Int ?? 0
             lastScanTime = Self.nowClock()
             phaseText = ""
-            statusMessage = "完成 · 实测 \(testedCount) 个节点（\(lastScanTime)）"
+            statusMessage = l10n.statusDoneCount(testedCount, lastScanTime)
             if let arr = obj["nodes"] as? [[String: Any]] {
                 let updated = arr.compactMap { NodeItem(dict: $0) }
                 // Merge updated nodes into full list while keeping untouched nodes
@@ -556,12 +549,12 @@ final class ScannerViewModel: ObservableObject {
                 filterMode = .all
             }
             if let bo = bestOverall {
-                showToast("扫描完成！今日最强：\(bo.title)（\(String(format: "%.2f", bo.curMbs)) MB/s）")
+                showToast(l10n.scanDoneToast(bo.title, bo.curMbs))
             }
         case "error":
-            let msg = obj["msg"] as? String ?? "未知错误"
+            let msg = obj["msg"] as? String ?? l10n.unknownError
             errorMessage = msg
-            statusMessage = "出错：\(msg)"
+            statusMessage = l10n.errorPrefix(msg)
             isScanning = false
             timer?.invalidate()
         default:
@@ -577,12 +570,12 @@ final class ScannerViewModel: ObservableObject {
                 for i in self.nodes.indices {
                     self.nodes[i].isActive = (self.nodes[i].uuid == node.uuid)
                 }
-                self.showToast(json["msg"] as? String ?? "已切换节点，请在 Shadowrocket 关→开总开关生效")
+                self.showToast(json["msg"] as? String ?? self.l10n.switchSuccessFallback)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                     self.checkActiveProxy()
                 }
             } else {
-                self.errorMessage = json["msg"] as? String ?? "切换失败"
+                self.errorMessage = json["msg"] as? String ?? self.l10n.switchFailed
             }
         }
     }
@@ -597,7 +590,7 @@ final class ScannerViewModel: ObservableObject {
             }
         let top6 = Array(candidates.prefix(6))
         guard !top6.isEmpty else {
-            showToast("请先完成一次扫描再置顶")
+            showToast(l10n.pinNeedScan)
             return
         }
         let specs: [[String: Any]] = top6.enumerated().map { idx, n in
@@ -620,12 +613,12 @@ final class ScannerViewModel: ObservableObject {
         runOneShot(args: ["pin-top", "--items-json", str]) { [weak self] json in
             guard let self = self else { return }
             if json["ok"] as? Bool == true {
-                self.showToast(json["msg"] as? String ?? "已置顶今日 Top 6")
+                self.showToast(json["msg"] as? String ?? self.l10n.pinSuccessFallback)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                     self.refreshList()
                 }
             } else {
-                self.errorMessage = json["msg"] as? String ?? "置顶失败"
+                self.errorMessage = json["msg"] as? String ?? self.l10n.pinFailed
             }
         }
     }
@@ -654,10 +647,12 @@ final class ScannerViewModel: ObservableObject {
 
     private func runOneShot(args: [String], completion: @escaping ([String: Any]) -> Void) {
         let script = scannerScriptPath
+        let langCode = language.rawValue
+        let noOutputText = l10n.noOutput
         DispatchQueue.global(qos: .userInitiated).async {
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-            proc.arguments = [script] + args
+            proc.arguments = [script, "--lang", langCode] + args
             let pipe = Pipe()
             let errPipe = Pipe()
             proc.standardOutput = pipe
@@ -685,9 +680,9 @@ final class ScannerViewModel: ObservableObject {
                    let obj = try? JSONSerialization.jsonObject(with: ld) as? [String: Any] {
                     Task { @MainActor in completion(obj) }
                 } else {
-                    let errStr = String(data: errData, encoding: .utf8) ?? "无输出"
+                    let errStr = String(data: errData, encoding: .utf8) ?? noOutputText
                     Task { @MainActor in
-                        self.errorMessage = "脚本解析失败 (\(args.first ?? "")): \(errStr.prefix(120))"
+                        self.errorMessage = self.l10n.scriptParseError(args.first ?? "", String(errStr.prefix(120)))
                     }
                 }
             } catch {
@@ -709,6 +704,7 @@ final class ScannerViewModel: ObservableObject {
 
 struct TierBadge: View {
     let tier: String
+    let l10n: L10n
     var color: Color {
         switch tier {
         case "T0": return .green
@@ -720,14 +716,15 @@ struct TierBadge: View {
         }
     }
     var body: some View {
-        Text(tier)
+        Text(l10n.tierLabel(tier))
             .font(.system(size: 11, weight: .bold, design: .rounded))
             .foregroundColor(color)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(color.opacity(0.14))
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .frame(minWidth: 34)
+            .frame(minWidth: 38)
+            .lineLimit(1)
     }
 }
 
@@ -738,6 +735,7 @@ struct HeroCard: View {
     let node: NodeItem?
     let metricText: String
     let subText: String
+    let l10n: L10n
     let onSelect: (NodeItem) -> Void
 
     var body: some View {
@@ -749,9 +747,10 @@ struct HeroCard: View {
                 Text(label)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
                 Spacer()
                 if let n = node {
-                    TierBadge(tier: n.computedTier)
+                    TierBadge(tier: n.computedTier, l10n: l10n)
                 }
             }
             if let n = node {
@@ -761,10 +760,12 @@ struct HeroCard: View {
                     .truncationMode(.tail)
                 HStack(alignment: .firstTextBaseline) {
                     Text(metricText)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.system(size: 21, weight: .bold, design: .rounded))
                         .foregroundColor(accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                     Spacer()
-                    Button("设为当前") {
+                    Button(l10n.setActive) {
                         onSelect(n)
                     }
                     .buttonStyle(.borderedProminent)
@@ -776,15 +777,16 @@ struct HeroCard: View {
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             } else {
-                Text("等待扫描")
+                Text(l10n.waitingScan)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.secondary)
                 Text("—")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .foregroundColor(.secondary.opacity(0.5))
-                Text("点击右上角「开始扫描」")
+                Text(l10n.clickStartHint)
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
             }
         }
         .padding(14)
@@ -807,6 +809,7 @@ struct HeroCard: View {
 
 struct NodeRowView: View {
     let node: NodeItem
+    let l10n: L10n
     let onSelect: () -> Void
 
     var rttColor: Color {
@@ -835,9 +838,9 @@ struct NodeRowView: View {
                 Circle()
                     .fill(node.isActive ? Color.green : Color.clear)
                     .frame(width: 7, height: 7)
-                TierBadge(tier: node.computedTier)
+                TierBadge(tier: node.computedTier, l10n: l10n)
             }
-            .frame(width: 52, alignment: .leading)
+            .frame(width: 58, alignment: .leading)
 
             // Name & protocol
             VStack(alignment: .leading, spacing: 2) {
@@ -863,7 +866,7 @@ struct NodeRowView: View {
                         .foregroundColor(.secondary)
                     Text("·")
                         .foregroundColor(.secondary.opacity(0.5))
-                    Text(node.subName)
+                    Text(l10n.subNameLabel(node.subName))
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
                     if !node.exitIP.isEmpty {
@@ -874,7 +877,7 @@ struct NodeRowView: View {
                     }
                 }
             }
-            .frame(minWidth: 230, maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: 210, maxWidth: .infinity, alignment: .leading)
 
             // Speed bar + dual CDN
             VStack(alignment: .leading, spacing: 3) {
@@ -884,15 +887,16 @@ struct NodeRowView: View {
                             .font(.system(size: 12.5, weight: .bold, design: .rounded))
                             .foregroundColor(speedBarColor)
                     } else if let med = node.histMedMbs {
-                        Text(String(format: "历史 %.2f MB/s", med))
+                        Text(l10n.histSpeed(med))
                             .font(.system(size: 11.5, weight: .medium, design: .rounded))
                             .foregroundColor(.secondary)
+                            .lineLimit(1)
                     } else if node.ok == false {
-                        Text("连接失败")
+                        Text(l10n.connFailed)
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundColor(.red)
                     } else {
-                        Text("待测速")
+                        Text(l10n.pendingSpeed)
                             .font(.system(size: 11.5))
                             .foregroundColor(.secondary)
                     }
@@ -914,7 +918,7 @@ struct NodeRowView: View {
                         .foregroundColor(.secondary)
                 }
             }
-            .frame(width: 126, alignment: .leading)
+            .frame(width: 128, alignment: .leading)
 
             // RTT
             Text(node.displayPing.map { "\($0) ms" } ?? "—")
@@ -924,13 +928,14 @@ struct NodeRowView: View {
 
             // Purity badge
             VStack(alignment: .leading, spacing: 2) {
-                Text(node.purityLabel)
+                Text(node.purityLabel(l10n))
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundColor(node.isCleanIP ? .teal : ((node.scam ?? 0) >= 15 ? .red : .secondary))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background((node.isCleanIP ? Color.teal : Color.secondary).opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .lineLimit(1)
                 if !node.isp.isEmpty {
                     Text(node.isp)
                         .font(.system(size: 9.5))
@@ -938,7 +943,7 @@ struct NodeRowView: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: 118, alignment: .leading)
+            .frame(width: 124, alignment: .leading)
             .help(node.isp.isEmpty ? node.exitIP : "\(node.isp) (\(node.exitIP))")
 
             // AI badges
@@ -951,28 +956,30 @@ struct NodeRowView: View {
             // Historical pass rate
             VStack(alignment: .trailing, spacing: 1) {
                 if node.histCount > 0, let pct = node.histPass15Pct {
-                    Text("\(pct)% 达标")
+                    Text(l10n.passPct(pct))
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundColor(pct >= 50 ? .green : (pct >= 35 ? .primary : .orange))
-                    Text("\(node.histPass15)/\(node.histCount)次 ≥1.5M")
+                        .lineLimit(1)
+                    Text(l10n.passCount(node.histPass15, node.histCount))
                         .font(.system(size: 9.5))
                         .foregroundColor(.secondary)
+                        .lineLimit(1)
                 } else {
                     Text("—")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                 }
             }
-            .frame(width: 78, alignment: .trailing)
+            .frame(width: 84, alignment: .trailing)
 
             // Action
-            Button(node.isActive ? "当前" : "选用") {
+            Button(node.isActive ? l10n.activeBtn : l10n.selectBtn) {
                 onSelect()
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(node.isActive || node.ok == false)
-            .frame(width: 56, alignment: .trailing)
+            .frame(width: 68, alignment: .trailing)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -991,7 +998,7 @@ struct NodeRowView: View {
             .frame(width: 18, height: 18)
             .background(col.opacity(0.14))
             .clipShape(RoundedRectangle(cornerRadius: 4))
-            .help("\(tooltip): \(status.isEmpty ? "未测" : status)")
+            .help("\(tooltip): \(status.isEmpty ? l10n.untestedShort : status)")
     }
 }
 
@@ -1021,17 +1028,17 @@ struct ContentView: View {
                         .foregroundColor(isPerm ? .orange : .red)
                         .font(.system(size: 16))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(isPerm ? "需要 macOS「完全磁盘访问权限」才能直接读取 Shadowrocket 节点" : err)
+                        Text(isPerm ? vm.l10n.permTitle : err)
                             .font(.system(size: 12, weight: .semibold))
                         if isPerm {
-                            Text("打开系统设置 → 隐私与安全性 → 完全磁盘访问权限，勾选 RocketRank 后点「重试」即可（支持实时同步 + 一键切换/置顶）。")
+                            Text(vm.l10n.permSubtitle)
                                 .font(.system(size: 11))
                                 .foregroundColor(.secondary)
                         }
                     }
                     Spacer()
                     if isPerm {
-                        Button("打开系统设置") {
+                        Button(vm.l10n.openSettings) {
                             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
                                 NSWorkspace.shared.open(url)
                             }
@@ -1039,14 +1046,14 @@ struct ContentView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(.orange)
                         .controlSize(.small)
-                        Button("重试") {
+                        Button(vm.l10n.retry) {
                             vm.errorMessage = nil
                             vm.refreshList()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     }
-                    Button("关闭") { vm.errorMessage = nil }.controlSize(.small)
+                    Button(vm.l10n.close) { vm.errorMessage = nil }.controlSize(.small)
                 }
                 .padding(12)
                 .background((isPerm ? Color.orange : Color.red).opacity(0.11))
@@ -1059,37 +1066,40 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 HeroCard(
                     icon: "trophy.fill",
-                    label: "今日最强",
+                    label: vm.l10n.heroBestOverall,
                     accent: .green,
                     node: vm.bestOverall,
                     metricText: vm.bestOverall.map { String(format: "%.2f MB/s", $0.effectiveDisplayMbs) } ?? "—",
                     subText: vm.bestOverall.map {
-                        let pct = $0.histPass15Pct.map { " · 历史\($0)%达标" } ?? ""
+                        let pct = $0.histPass15Pct.map { vm.l10n.histPassInline($0) } ?? ""
                         let rtt = $0.displayPing.map { " · \($0)ms" } ?? ""
-                        return "\($0.purityLabel)\(rtt)\(pct)"
+                        return "\($0.purityLabel(vm.l10n))\(rtt)\(pct)"
                     } ?? "",
+                    l10n: vm.l10n,
                     onSelect: vm.selectNode
                 )
                 HeroCard(
                     icon: "shield.checkered",
-                    label: "最纯净 IP",
+                    label: vm.l10n.heroBestPure,
                     accent: .teal,
                     node: vm.bestPure,
-                    metricText: vm.bestPure.map { $0.purityLabel } ?? "—",
+                    metricText: vm.bestPure.map { $0.purityLabel(vm.l10n) } ?? "—",
                     subText: vm.bestPure.map {
                         String(format: "%.2f MB/s · %@ · %@", $0.effectiveDisplayMbs, $0.displayPing.map { "\($0)ms" } ?? "-", $0.isp.isEmpty ? $0.exitIP : $0.isp)
                     } ?? "",
+                    l10n: vm.l10n,
                     onSelect: vm.selectNode
                 )
                 HeroCard(
                     icon: "bolt.fill",
-                    label: "最低延迟",
+                    label: vm.l10n.heroBestLatency,
                     accent: .orange,
                     node: vm.bestLatency,
                     metricText: vm.bestLatency?.displayPing.map { "\($0) ms" } ?? "—",
                     subText: vm.bestLatency.map {
                         String(format: "%.2f MB/s · Gemini %@ · OpenAI %@", $0.effectiveDisplayMbs, $0.gemini.isEmpty ? "-" : $0.gemini, $0.openai.isEmpty ? "-" : $0.openai)
                     } ?? "",
+                    l10n: vm.l10n,
                     onSelect: vm.selectNode
                 )
             }
@@ -1100,58 +1110,58 @@ struct ContentView: View {
             HStack(spacing: 10) {
                 Picker("", selection: $vm.filterMode) {
                     ForEach(FilterMode.allCases) { m in
-                        Text(m.rawValue).tag(m)
+                        Text(m.title(vm.l10n)).tag(m)
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 240)
+                .frame(width: 280)
 
-                TextField("搜索节点 / 国家 / ISP / IP...", text: $vm.searchText)
+                TextField(vm.l10n.searchPlaceholder, text: $vm.searchText)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 230)
 
                 Spacer()
 
-                Text("排序")
+                Text(vm.l10n.sortLabel)
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
                 Picker("", selection: $vm.sortMode) {
                     ForEach(SortMode.allCases) { s in
-                        Text(s.rawValue).tag(s)
+                        Text(s.title(vm.l10n)).tag(s)
                     }
                 }
-                .frame(width: 110)
+                .frame(width: 118)
 
                 Button {
                     vm.showHeatmapSheet = true
                 } label: {
-                    Label("24h 稳定度", systemImage: "chart.bar.xaxis")
+                    Label(vm.l10n.heatmapBtn, systemImage: "chart.bar.xaxis")
                 }
                 .buttonStyle(.bordered)
-                .help("查看每个节点在一天 24 小时各时段的实测中位速度热力图")
+                .help(vm.l10n.heatmapHelp)
 
                 Button {
                     vm.showPinConfirm = true
                 } label: {
-                    Label("置顶 Top 6", systemImage: "pin.fill")
+                    Label(vm.l10n.pinTop6Btn, systemImage: "pin.fill")
                 }
                 .buttonStyle(.bordered)
                 .disabled(vm.isScanning || vm.filteredNodes.isEmpty)
-                .help("将当前排序前 6 名写入 Shadowrocket 顶部「本地节点」（自动备份并折叠订阅）")
+                .help(vm.l10n.pinTop6Help)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
 
             // Table header
             HStack(spacing: 12) {
-                Text("档位").frame(width: 52, alignment: .leading)
-                Text("节点 / 出口 IP").frame(minWidth: 230, maxWidth: .infinity, alignment: .leading)
-                Text("实测速率 (MB/s)").frame(width: 126, alignment: .leading)
-                Text("延迟").frame(width: 58, alignment: .trailing)
-                Text("纯净度 / ISP").frame(width: 118, alignment: .leading)
+                Text(vm.l10n.colTier).frame(width: 58, alignment: .leading)
+                Text(vm.l10n.colNode).frame(minWidth: 210, maxWidth: .infinity, alignment: .leading)
+                Text(vm.l10n.colSpeed).frame(width: 128, alignment: .leading)
+                Text(vm.l10n.colLatency).frame(width: 58, alignment: .trailing)
+                Text(vm.l10n.colPurity).frame(width: 124, alignment: .leading)
                 Text("AI").frame(width: 44, alignment: .center)
-                Text("历史达标").frame(width: 78, alignment: .trailing)
-                Text("操作").frame(width: 56, alignment: .trailing)
+                Text(vm.l10n.colHistory).frame(width: 84, alignment: .trailing)
+                Text(vm.l10n.colAction).frame(width: 68, alignment: .trailing)
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundColor(.secondary)
@@ -1164,7 +1174,7 @@ struct ContentView: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(vm.filteredNodes) { node in
-                        NodeRowView(node: node) {
+                        NodeRowView(node: node, l10n: vm.l10n) {
                             vm.selectNode(node)
                         }
                         Divider().padding(.horizontal, 14).opacity(0.45)
@@ -1193,20 +1203,26 @@ struct ContentView: View {
                         .lineLimit(1)
                         .transition(.opacity)
                 }
-                Text("共 \(vm.totalNodesCount) 节点 · 置顶 \(vm.pinnedCount)")
+                Text(vm.l10n.footerCount(vm.totalNodesCount, vm.pinnedCount))
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
-                Button("打开 Shadowrocket") {
+                Button(vm.l10n.openShadowrocket) {
                     vm.openShadowrocket()
                 }
                 .buttonStyle(.borderless)
                 .font(.system(size: 11.5, weight: .medium))
+                Text("·")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary.opacity(0.4))
+                Link(vm.l10n.devCredit, destination: URL(string: "https://github.com/7N7N7-05/RocketRank")!)
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary.opacity(0.75))
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 9)
             .background(Color(nsColor: .windowBackgroundColor))
         }
-        .frame(minWidth: 920, minHeight: 620)
+        .frame(minWidth: 960, minHeight: 620)
         .onAppear {
             vm.bootstrap()
         }
@@ -1214,16 +1230,16 @@ struct ContentView: View {
             HourlyHeatmapSheet(vm: vm)
         }
         .confirmationDialog(
-            "确认将当前列表前 6 名置顶到 Shadowrocket？",
+            vm.l10n.pinConfirmTitle,
             isPresented: $vm.showPinConfirm,
             titleVisibility: .visible
         ) {
-            Button("备份并置顶 Top 6") {
+            Button(vm.l10n.pinConfirmAction) {
                 vm.pinTodayTop6()
             }
-            Button("取消", role: .cancel) {}
+            Button(vm.l10n.cancel, role: .cancel) {}
         } message: {
-            Text("会自动备份 ServerManager 到 Application Support/RocketRank/backups/，并折叠原订阅。完成后请在 Shadowrocket 关→开一次总开关生效。")
+            Text(vm.l10n.pinConfirmMsg)
         }
     }
 
@@ -1241,35 +1257,62 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     Text("RocketRank")
                         .font(.system(size: 18, weight: .bold))
-                    Text("物理网卡 \(vm.physicalInterface) 直连 · 不解 VPN")
+                    Text(vm.l10n.interfaceBadge(vm.physicalInterface))
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundColor(.green)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Color.green.opacity(0.13))
                         .clipShape(Capsule())
+                        .lineLimit(1)
                 }
                 HStack(spacing: 8) {
-                    Text("当前出口：\(vm.activeIP)\(vm.activeLoc.isEmpty ? "" : " (\(vm.activeLoc))")")
+                    Text(vm.l10n.currentExit(vm.activeIP, loc: vm.activeLoc))
                         .font(.system(size: 11.5))
                         .foregroundColor(.secondary)
+                        .lineLimit(1)
                     if !vm.lastScanTime.isEmpty {
-                        Text("· 上次扫描 \(vm.lastScanTime)")
+                        Text(vm.l10n.lastScan(vm.lastScanTime))
                             .font(.system(size: 11.5))
                             .foregroundColor(.secondary)
+                            .lineLimit(1)
                     }
                 }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
                 HStack(spacing: 8) {
+                    Menu {
+                        ForEach(AppLanguage.allCases) { lang in
+                            Button {
+                                vm.language = lang
+                            } label: {
+                                HStack {
+                                    Text(lang.nativeName)
+                                    if vm.language == lang {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "globe")
+                            Text(vm.language.shortCode)
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Language / 语言")
+
                     Picker("", selection: $vm.scanMode) {
                         ForEach(ScanMode.allCases) { m in
-                            Text(m.title).tag(m)
+                            Text(m.title(vm.l10n)).tag(m)
                         }
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 230)
+                    .frame(width: 245)
                     .disabled(vm.isScanning)
 
                     Button {
@@ -1277,19 +1320,19 @@ struct ContentView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: vm.hourlyAutoScan ? "clock.badge.checkmark.fill" : "clock")
-                            Text(vm.hourlyAutoScan ? "巡检中 \(vm.nextHourlyLabel)" : "每小时巡检")
+                            Text(vm.hourlyAutoScan ? vm.l10n.hourlyRunning(vm.nextHourlyLabel) : vm.l10n.hourlyScan)
                         }
                     }
                     .buttonStyle(.bordered)
                     .tint(vm.hourlyAutoScan ? .green : .secondary)
                     .controlSize(.large)
-                    .help("开启后每隔 60 分钟自动扫描置顶节点并记录进 24 小时热力图")
+                    .help(vm.l10n.hourlyHelp)
 
                     if vm.isScanning {
                         Button(role: .destructive) {
                             vm.stopScan()
                         } label: {
-                            Label("停止", systemImage: "stop.fill")
+                            Label(vm.l10n.stopScan, systemImage: "stop.fill")
                                 .frame(minWidth: 74)
                         }
                         .buttonStyle(.borderedProminent)
@@ -1299,14 +1342,14 @@ struct ContentView: View {
                         Button {
                             vm.startScan()
                         } label: {
-                            Label("开始扫描", systemImage: "waveform.path.ecg")
+                            Label(vm.l10n.startScan, systemImage: "waveform.path.ecg")
                                 .frame(minWidth: 88)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                     }
                 }
-                Text(vm.scanMode.hint)
+                Text(vm.scanMode.hint(vm.l10n))
                     .font(.system(size: 10.5))
                     .foregroundColor(.secondary)
             }
@@ -1362,24 +1405,24 @@ struct HourlyHeatmapSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("24 小时时段稳定度热力图")
+                    Text(vm.l10n.heatmapTitle)
                         .font(.system(size: 17, weight: .bold))
-                    Text("开启「每小时巡检」后，每小时自动落盘各节点中位速率，一眼看出全天谁最稳。")
+                    Text(vm.l10n.heatmapSubtitle)
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                 }
                 Spacer()
-                Button("完成") { dismiss() }
+                Button(vm.l10n.doneBtn) { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
 
             if let champ = vm.dayChampion {
                 HStack(spacing: 10) {
                     Image(systemName: "crown.fill").foregroundColor(.orange)
-                    Text("全天最稳冠军：\(champ.flagEmoji) \(champ.title)")
+                    Text(vm.l10n.championLabel(champ.flagEmoji, champ.title))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    Text("\(champ.hoursPass15)/\(champ.hoursTested) 个时段 ≥ 1.5 MB/s")
+                    Text(vm.l10n.championPass(champ.hoursPass15, champ.hoursTested))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.green)
                 }
@@ -1394,16 +1437,16 @@ struct HourlyHeatmapSheet: View {
                 legendDot(.blue, "1.5–2.0 MB/s")
                 legendDot(.orange, "0.8–1.5 MB/s")
                 legendDot(.red.opacity(0.85), "<0.8 MB/s")
-                legendDot(.secondary.opacity(0.25), "未测")
+                legendDot(.secondary.opacity(0.25), vm.l10n.legendUntested)
                 Spacer()
-                Text("00时 → 23时")
+                Text(vm.l10n.hourRange)
                     .font(.system(size: 10.5))
                     .foregroundColor(.secondary)
             }
 
             // Hour header
             HStack(spacing: 3) {
-                Text("节点")
+                Text(vm.l10n.heatmapNodeCol)
                     .frame(width: 210, alignment: .leading)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.secondary)
@@ -1413,8 +1456,8 @@ struct HourlyHeatmapSheet: View {
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity)
                 }
-                Text("达标时段")
-                    .frame(width: 62, alignment: .trailing)
+                Text(vm.l10n.heatmapPassCol)
+                    .frame(width: 68, alignment: .trailing)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.secondary)
             }
@@ -1434,16 +1477,16 @@ struct HourlyHeatmapSheet: View {
                                 RoundedRectangle(cornerRadius: 3)
                                     .fill(cellColor(val))
                                     .frame(height: 18)
-                                    .help(val.map { String(format: "%02d时：中位 %.2f MB/s", h, $0) } ?? String(format: "%02d时：暂无数据", h))
+                                    .help(vm.l10n.hourTooltip(h, val))
                             }
                             Text(n.hoursTested > 0 ? "\(n.hoursPass15)/\(n.hoursTested)" : "—")
                                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                 .foregroundColor(n.hoursPass15 > 0 ? .green : .secondary)
-                                .frame(width: 62, alignment: .trailing)
+                                .frame(width: 68, alignment: .trailing)
                         }
                     }
                     if trackedNodes.allSatisfy({ $0.hoursTested == 0 }) {
-                        Text("还没有分时段样本。点击右上角「每小时巡检」并让 App 保持运行，或先点一次「开始扫描」，就会开始填充这里。")
+                        Text(vm.l10n.heatmapEmpty)
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                             .padding(.top, 20)

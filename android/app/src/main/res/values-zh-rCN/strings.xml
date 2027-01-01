@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">RocketRank</string>
+    <string name="subtitle">订阅节点测速 · TCP/TLS 延迟 · 出口 IP 纯净度</string>
+    <string name="input_hint">粘贴订阅链接（https://...）或节点分享链接</string>
+    <string name="btn_scan">开始扫描</string>
+    <string name="btn_copy_top6">复制 Top 6</string>
+    <string name="status_ready">就绪 · 点击任意结果行即可复制该节点链接</string>
+    <string name="status_empty_input">请先粘贴订阅链接或分享链接</string>
+    <string name="status_parsing">正在解析订阅...</string>
+    <string name="status_no_nodes">未解析到有效节点（支持 vless/anytls/trojan/ss 与 Base64）</string>
+    <string name="status_probing_start">已解析 %1$d 个节点，正在测 TCP 延迟...</string>
+    <string name="status_probing">测速进度 %1$d/%2$d</string>
+    <string name="status_checking_ip">正在核验 %1$d 个节点入口 IP 属性...</string>
+    <string name="status_done">完成 · %1$d/%2$d 可达（点任意行复制分享链接）</string>
+    <string name="status_error">出错：%1$s</string>
+    <string name="toast_copied_one">已复制「%1$s」</string>
+    <string name="toast_copied_top">已复制延迟最优 Top %1$d 节点</string>
+    <string name="tag_non_dc">非机房</string>
+    <string name="tag_dc">机房</string>
+    <string name="tag_timeout">超时</string>
+    <string name="tier_down">断</string>
+    <string name="tier_slow">慢</string>
+    <string name="tier_pending">待测</string>
+    <string name="dev_credit">开发者：Jack Chen (7N7N7-05)</string>
+</resources>

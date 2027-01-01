@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">RocketRank</string>
+    <string name="subtitle">Prueba de nodos · Latencia TCP · Pureza IP</string>
+    <string name="input_hint">Pega la URL de suscripción (https://...) o enlaces</string>
+    <string name="btn_scan">Escanear</string>
+    <string name="btn_copy_top6">Copiar Top 6</string>
+    <string name="status_ready">Listo · Toca cualquier fila para copiar el enlace</string>
+    <string name="status_empty_input">Pega primero una URL de suscripción o enlace</string>
+    <string name="status_parsing">Analizando suscripción...</string>
+    <string name="status_no_nodes">Sin nodos válidos (vless/anytls/trojan/ss y Base64)</string>
+    <string name="status_probing_start">%1$d nodos analizados, probando latencia TCP...</string>
+    <string name="status_probing">Progreso %1$d/%2$d</string>
+    <string name="status_checking_ip">Verificando tipo de IP para %1$d destinos...</string>
+    <string name="status_done">Listo · %1$d/%2$d accesibles (toca para copiar)</string>
+    <string name="status_error">Error: %1$s</string>
+    <string name="toast_copied_one">«%1$s» copiado</string>
+    <string name="toast_copied_top">Top %1$d nodos con menor latencia copiados</string>
+    <string name="tag_non_dc">No-DC</string>
+    <string name="tag_dc">DC</string>
+    <string name="tag_timeout">Tiempo</string>
+    <string name="tier_down">Caído</string>
+    <string name="tier_slow">Lento</string>
+    <string name="tier_pending">Pend.</string>
+    <string name="dev_credit">Desarrollado por Jack Chen (7N7N7-05)</string>
+</resources>

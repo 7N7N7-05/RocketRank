@@ -1,3 +1,25 @@
 <resources>
     <string name="app_name">RocketRank</string>
+    <string name="subtitle">Subscription node latency · TCP ping · Exit IP purity</string>
+    <string name="input_hint">Paste subscription URL (https://...) or node share links</string>
+    <string name="btn_scan">Scan</string>
+    <string name="btn_copy_top6">Copy Top 6</string>
+    <string name="status_ready">Ready · Tap any row to copy its share link</string>
+    <string name="status_empty_input">Please paste a subscription URL or share link first</string>
+    <string name="status_parsing">Parsing subscription...</string>
+    <string name="status_no_nodes">No valid nodes found (supports vless/anytls/trojan/ss &amp; Base64)</string>
+    <string name="status_probing_start">Parsed %1$d nodes, testing TCP latency...</string>
+    <string name="status_probing">Probing %1$d/%2$d</string>
+    <string name="status_checking_ip">Checking IP type for %1$d unique endpoints...</string>
+    <string name="status_done">Done · %1$d/%2$d reachable (tap any row to copy)</string>
+    <string name="status_error">Error: %1$s</string>
+    <string name="toast_copied_one">Copied \"%1$s\"</string>
+    <string name="toast_copied_top">Copied top %1$d lowest-latency nodes</string>
+    <string name="tag_non_dc">Non-DC</string>
+    <string name="tag_dc">DC</string>
+    <string name="tag_timeout">Timeout</string>
+    <string name="tier_down">Down</string>
+    <string name="tier_slow">Slow</string>
+    <string name="tier_pending">New</string>
+    <string name="dev_credit">Developed by Jack Chen (7N7N7-05)</string>
 </resources>

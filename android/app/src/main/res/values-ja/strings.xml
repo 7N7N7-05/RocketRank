@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">RocketRank</string>
+    <string name="subtitle">購読ノード計測 · TCP遅延 · 出口IP純度</string>
+    <string name="input_hint">購読URL（https://...）またはノードリンクを貼り付け</string>
+    <string name="btn_scan">スキャン開始</string>
+    <string name="btn_copy_top6">Top 6 をコピー</string>
+    <string name="status_ready">準備完了・行をタップしてリンクをコピー</string>
+    <string name="status_empty_input">先に購読URLまたはリンクを貼り付けてください</string>
+    <string name="status_parsing">購読を解析中...</string>
+    <string name="status_no_nodes">有効なノードが見つかりません（vless/anytls/trojan/ss・Base64対応）</string>
+    <string name="status_probing_start">%1$d 件を解析済み、TCP遅延を計測中...</string>
+    <string name="status_probing">計測中 %1$d/%2$d</string>
+    <string name="status_checking_ip">%1$d 個のIP属性を確認中...</string>
+    <string name="status_done">完了・%1$d/%2$d 到達可能（タップしてコピー）</string>
+    <string name="status_error">エラー：%1$s</string>
+    <string name="toast_copied_one">「%1$s」をコピーしました</string>
+    <string name="toast_copied_top">低遅延 Top %1$d ノードをコピーしました</string>
+    <string name="tag_non_dc">非DC</string>
+    <string name="tag_dc">DC</string>
+    <string name="tag_timeout">タイムアウト</string>
+    <string name="tier_down">切断</string>
+    <string name="tier_slow">低速</string>
+    <string name="tier_pending">未計測</string>
+    <string name="dev_credit">開発：Jack Chen (7N7N7-05)</string>
+</resources>

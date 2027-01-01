@@ -9,6 +9,7 @@ physical interface (skipping VPN/TUN adapters when possible).
 import base64
 import concurrent.futures
 import json
+import locale
 import os
 import queue
 import re
@@ -32,7 +33,200 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.
 APP_DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "RocketRank")
 HISTORY_PATH = os.path.join(APP_DATA_DIR, "history.json")
 PURITY_PATH = os.path.join(APP_DATA_DIR, "purity_cache.json")
+SETTINGS_PATH = os.path.join(APP_DATA_DIR, "settings.json")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+LANG_OPTIONS = [
+    ("zh", "中文"),
+    ("en", "English"),
+    ("fr", "Français"),
+    ("es", "Español"),
+    ("ja", "日本語"),
+]
+LANG_LABEL_TO_CODE = {lbl: code for code, lbl in LANG_OPTIONS}
+LANG_CODE_TO_LABEL = {code: lbl for code, lbl in LANG_OPTIONS}
+
+I18N = {
+    "win_title": {
+        "zh": "RocketRank · 代理节点实测与纯净度排行",
+        "en": "RocketRank · Proxy Speed & Purity Ranker",
+        "fr": "RocketRank · Classement débit et pureté proxy",
+        "es": "RocketRank · Ranking de velocidad y pureza proxy",
+        "ja": "RocketRank · プロキシ速度・純度ランキング",
+    },
+    "subtitle": {
+        "zh": "  ·  双 CDN 实测 MB/s + IP 纯净度 + 历史达标率",
+        "en": "  ·  Dual-CDN MB/s + IP Purity + History Pass Rate",
+        "fr": "  ·  Double CDN MB/s + Pureté IP + Historique",
+        "es": "  ·  Doble CDN MB/s + Pureza IP + Historial",
+        "ja": "  ·  デュアルCDN MB/s + IP純度 + 達成率",
+    },
+    "copy_top6": {
+        "zh": "复制 Top 6 链接", "en": "Copy Top 6", "fr": "Copier Top 6", "es": "Copiar Top 6", "ja": "Top 6 をコピー",
+    },
+    "scan": {
+        "zh": "开始扫描", "en": "Scan", "fr": "Scanner", "es": "Escanear", "ja": "スキャン開始",
+    },
+    "stop": {
+        "zh": "停止", "en": "Stop", "fr": "Arrêter", "es": "Detener", "ja": "停止",
+    },
+    "import_frame": {
+        "zh": "导入订阅链接或节点分享链接（支持 vless:// anytls:// trojan:// ss:// 或 Base64 订阅）",
+        "en": "Import subscription URL or node URIs (vless:// anytls:// trojan:// ss:// or Base64)",
+        "fr": "Importer une URL d'abonnement ou liens (vless:// anytls:// trojan:// ss:// ou Base64)",
+        "es": "Importar URL de suscripción o enlaces (vless:// anytls:// trojan:// ss:// o Base64)",
+        "ja": "購読URLまたはノードリンクを読み込む（vless:// anytls:// trojan:// ss:// / Base64）",
+    },
+    "fetch_sub": {
+        "zh": "拉取订阅", "en": "Fetch", "fr": "Charger", "es": "Cargar", "ja": "取得",
+    },
+    "import_file": {
+        "zh": "导入文件", "en": "Import File", "fr": "Fichier", "es": "Archivo", "ja": "ファイル",
+    },
+    "ready": {
+        "zh": "就绪 · 请先拉取订阅或导入节点文件",
+        "en": "Ready · Fetch a subscription or import a node file",
+        "fr": "Prêt · Chargez un abonnement ou importez un fichier",
+        "es": "Listo · Cargue una suscripción o importe un archivo",
+        "ja": "準備完了・購読URLを取得するかファイルを選択してください",
+    },
+    "col_tier": {"zh": "档位", "en": "Tier", "fr": "Rang", "es": "Nivel", "ja": "ランク"},
+    "col_title": {"zh": "节点名", "en": "Node", "fr": "Nœud", "es": "Nodo", "ja": "ノード名"},
+    "col_type": {"zh": "协议", "en": "Protocol", "fr": "Protocole", "es": "Protocolo", "ja": "方式"},
+    "col_speed": {"zh": "均速 (MB/s)", "en": "Avg (MB/s)", "fr": "Moy. (MB/s)", "es": "Prom. (MB/s)", "ja": "平均 (MB/s)"},
+    "col_hz_cf": {"zh": "HZ / CF", "en": "HZ / CF", "fr": "HZ / CF", "es": "HZ / CF", "ja": "HZ / CF"},
+    "col_rtt": {"zh": "延迟", "en": "RTT", "fr": "Latence", "es": "Latencia", "ja": "遅延"},
+    "col_purity": {"zh": "IP 属性 / ISP", "en": "IP Type / ISP", "fr": "Type IP / FAI", "es": "Tipo IP / ISP", "ja": "IP種別 / ISP"},
+    "col_ip": {"zh": "出口 IP", "en": "Exit IP", "fr": "IP sortie", "es": "IP salida", "ja": "出口IP"},
+    "col_hist": {"zh": "历史≥1.5M", "en": "Hist ≥1.5M", "fr": "Hist ≥1,5M", "es": "Hist ≥1,5M", "ja": "履歴≥1.5M"},
+    "sb_found": {
+        "zh": "已找到 sing-box · 双击任意行复制节点链接",
+        "en": "sing-box detected · Double-click any row to copy node URI",
+        "fr": "sing-box détecté · Double-cliquez pour copier le lien",
+        "es": "sing-box detectado · Doble clic en una fila para copiar",
+        "ja": "sing-box 検出済み・行をダブルクリックしてリンクをコピー",
+    },
+    "sb_missing": {
+        "zh": "未检测到 sing-box.exe（请与 exe 放同目录） · 双击任意行复制节点链接",
+        "en": "sing-box.exe not found (place beside executable) · Double-click row to copy URI",
+        "fr": "sing-box.exe introuvable (placez-le à côté) · Double-cliquez pour copier",
+        "es": "sing-box.exe no encontrado (colóquelo junto al exe) · Doble clic para copiar",
+        "ja": "sing-box.exe が見つかりません（同じフォルダに配置）・ダブルクリックでコピー",
+    },
+    "pending": {"zh": "待测", "en": "New", "fr": "Nouv.", "es": "Pend.", "ja": "未計測"},
+    "tier_slow": {"zh": "慢", "en": "Slow", "fr": "Lent", "es": "Lento", "ja": "低速"},
+    "non_dc": {"zh": "非机房 · ", "en": "Non-DC · ", "fr": "Non-DC · ", "es": "No-DC · ", "ja": "非DC · "},
+    "dc": {"zh": "机房 · ", "en": "DC · ", "fr": "DC · ", "es": "DC · ", "ja": "DC · "},
+    "parsed": {
+        "zh": "已解析 {n} 个节点链接", "en": "Parsed {n} node links", "fr": "{n} liens analysés", "es": "{n} enlaces analizados", "ja": "{n} 件のリンクを解析",
+    },
+    "fetching": {
+        "zh": "正在拉取订阅...", "en": "Fetching subscription...", "fr": "Chargement de l'abonnement...", "es": "Cargando suscripción...", "ja": "購読を取得中...",
+    },
+    "fetch_fail": {
+        "zh": "拉取失败: {e}", "en": "Fetch failed: {e}", "fr": "Échec : {e}", "es": "Error al cargar: {e}", "ja": "取得失敗：{e}",
+    },
+    "imported": {
+        "zh": "已导入 {n} 个节点", "en": "Imported {n} nodes", "fr": "{n} nœuds importés", "es": "{n} nodos importados", "ja": "{n} 件を読み込みました",
+    },
+    "file_dlg": {
+        "zh": "选择节点文本/订阅文件", "en": "Select node / subscription file", "fr": "Choisir un fichier de nœuds", "es": "Seleccionar archivo de nodos", "ja": "ノード/購読ファイルを選択",
+    },
+    "stopped": {"zh": "已停止扫描", "en": "Scan stopped", "fr": "Scan arrêté", "es": "Escaneo detenido", "ja": "スキャンを停止しました"},
+    "tip_title": {"zh": "提示", "en": "Notice", "fr": "Info", "es": "Aviso", "ja": "お知らせ"},
+    "tip_import_first": {
+        "zh": "请先拉取订阅链接或导入节点文件",
+        "en": "Fetch a subscription URL or import a node file first.",
+        "fr": "Chargez d'abord un abonnement ou un fichier.",
+        "es": "Primero cargue una suscripción o importe un archivo.",
+        "ja": "先に購読URLを取得するかファイルを読み込んでください。",
+    },
+    "missing_core_title": {"zh": "缺少内核", "en": "Missing Core", "fr": "Noyau manquant", "es": "Falta núcleo", "ja": "コア不足"},
+    "missing_core_msg": {
+        "zh": "未找到 sing-box.exe，请下载 Releases 中的完整打包版或将其放在本程序同目录。",
+        "en": "sing-box.exe not found. Download the full Release bundle or place it next to this app.",
+        "fr": "sing-box.exe introuvable. Téléchargez la release complète ou placez-le à côté.",
+        "es": "No se encontró sing-box.exe. Descargue la versión completa o colóquelo junto al exe.",
+        "ja": "sing-box.exe が見つかりません。Releases の完全版を使うか同じフォルダに置いてください。",
+    },
+    "phase1": {
+        "zh": "第 1 阶段：并发探测 {n} 个节点连通性与延迟...",
+        "en": "Phase 1: Probing {n} nodes for reachability & RTT...",
+        "fr": "Phase 1 : Test de {n} nœuds (latence)...",
+        "es": "Fase 1: Probando {n} nodos (latencia)...",
+        "ja": "フェーズ1：{n} ノードの疎通・遅延を確認中...",
+    },
+    "prog1": {
+        "zh": "连通性 {d}/{n}", "en": "Probe {d}/{n}", "fr": "Sonde {d}/{n}", "es": "Sondeo {d}/{n}", "ja": "疎通 {d}/{n}",
+    },
+    "prog2": {
+        "zh": "测速 {s}/{t} · {title} → {avg:.2f} MB/s",
+        "en": "Speed {s}/{t} · {title} → {avg:.2f} MB/s",
+        "fr": "Débit {s}/{t} · {title} → {avg:.2f} MB/s",
+        "es": "Vel. {s}/{t} · {title} → {avg:.2f} MB/s",
+        "ja": "計測 {s}/{t} · {title} → {avg:.2f} MB/s",
+    },
+    "loaded": {
+        "zh": "已加载 {n} 个节点，点击「开始扫描」即可测速",
+        "en": "Loaded {n} nodes. Click Scan to start.",
+        "fr": "{n} nœuds chargés. Cliquez sur Scanner.",
+        "es": "{n} nodos cargados. Pulse Escanear.",
+        "ja": "{n} 件を読み込みました。「スキャン開始」を押してください。",
+    },
+    "done": {
+        "zh": "完成 · 实测 Top {n} 节点（双击复制链接）",
+        "en": "Done · Tested Top {n} nodes (double-click to copy)",
+        "fr": "Terminé · Top {n} testés (double-clic pour copier)",
+        "es": "Listo · Top {n} probados (doble clic para copiar)",
+        "ja": "完了・上位 {n} 件計測済み（ダブルクリックでコピー）",
+    },
+    "error": {
+        "zh": "出错：{e}", "en": "Error: {e}", "fr": "Erreur : {e}", "es": "Error: {e}", "ja": "エラー：{e}",
+    },
+    "copied_top": {
+        "zh": "已复制最强 Top {n} 节点链接到剪贴板",
+        "en": "Copied Top {n} node links to clipboard",
+        "fr": "Liens Top {n} copiés dans le presse-papiers",
+        "es": "Enlaces Top {n} copiados al portapapeles",
+        "ja": "上位 {n} ノードのリンクをコピーしました",
+    },
+    "copied_one": {
+        "zh": "已复制「{title}」分享链接",
+        "en": "Copied \"{title}\" share link",
+        "fr": "Lien « {title} » copié",
+        "es": "Enlace «{title}» copiado",
+        "ja": "「{title}」のリンクをコピーしました",
+    },
+    "dev_credit": {
+        "zh": "开发者：Jack Chen (7N7N7-05)",
+        "en": "By Jack Chen (7N7N7-05)",
+        "fr": "Par Jack Chen (7N7N7-05)",
+        "es": "Por Jack Chen (7N7N7-05)",
+        "ja": "開発：Jack Chen (7N7N7-05)",
+    },
+}
+
+
+def detect_system_lang():
+    candidates = [os.environ.get("ROCKETRANK_LANG", ""), os.environ.get("LC_ALL", ""), os.environ.get("LANG", "")]
+    try:
+        loc = locale.getlocale()[0] or ""
+        candidates.append(loc)
+    except Exception:
+        pass
+    for c in candidates:
+        low = c.lower()
+        if any(k in low for k in ("zh", "chinese")):
+            return "zh"
+        if any(k in low for k in ("ja", "japanese")):
+            return "ja"
+        if any(k in low for k in ("fr", "french")):
+            return "fr"
+        if any(k in low for k in ("es", "spanish")):
+            return "es"
+        if any(k in low for k in ("en", "english")):
+            return "en"
+    return "en"
 
 
 def detect_physical_interface_win():
@@ -328,10 +522,6 @@ def lookup_purity(ips, cache):
 class RocketRankWinApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("RocketRank · 代理节点实测与纯净度排行")
-        self.root.geometry("980x660")
-        self.root.minsize(820, 520)
-
         self.nodes = []
         self.results = []
         self.q = queue.Queue()
@@ -342,10 +532,31 @@ class RocketRankWinApp:
         os.makedirs(APP_DATA_DIR, exist_ok=True)
         self.history = self._load_json(HISTORY_PATH, {})
         self.purity_cache = self._load_json(PURITY_PATH, {})
+        self.settings = self._load_json(SETTINGS_PATH, {})
+        saved_lang = self.settings.get("lang")
+        self.lang = saved_lang if saved_lang in LANG_CODE_TO_LABEL else detect_system_lang()
+
+        self.root.title(self._t("win_title"))
+        self.root.geometry("1020x660")
+        self.root.minsize(840, 520)
 
         self._build_ui()
         self.root.after(150, self._poll_queue)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _t(self, key, **kwargs):
+        entry = I18N.get(key, {})
+        tpl = entry.get(self.lang) or entry.get("en") or key
+        return tpl.format(**kwargs) if kwargs else tpl
+
+    def _tier_display(self, tier):
+        if tier == "慢":
+            return self._t("tier_slow")
+        return tier
+
+    def _purity_display(self, hosting, isp):
+        prefix = self._t("non_dc") if hosting is False else (self._t("dc") if hosting else "")
+        return (prefix + (isp or "")[:18]).strip(" ·")
 
     def _load_json(self, path, default):
         try:
@@ -365,48 +576,99 @@ class RocketRankWinApp:
         top.pack(fill="x")
 
         ttk.Label(top, text="RocketRank", font=("Segoe UI", 16, "bold")).pack(side="left")
-        ttk.Label(top, text="  ·  双 CDN 实测 MB/s + IP 纯净度 + 历史达标率", foreground="#666").pack(side="left")
+        self.lbl_subtitle = ttk.Label(top, text=self._t("subtitle"), foreground="#666")
+        self.lbl_subtitle.pack(side="left")
 
-        self.btn_export = ttk.Button(top, text="复制 Top 6 链接", command=self._copy_top6, state="disabled")
+        self.btn_export = ttk.Button(top, text=self._t("copy_top6"), command=self._copy_top6, state="disabled")
         self.btn_export.pack(side="right", padx=4)
-        self.btn_scan = ttk.Button(top, text="开始扫描", command=self._toggle_scan)
+        self.btn_scan = ttk.Button(top, text=self._t("scan"), command=self._toggle_scan)
         self.btn_scan.pack(side="right", padx=4)
 
-        imp = ttk.LabelFrame(self.root, text="导入订阅链接或节点分享链接（支持 vless:// anytls:// trojan:// ss:// 或 Base64 订阅）", padding=10)
-        imp.pack(fill="x", padx=12, pady=(0, 8))
+        self.lang_var = tk.StringVar(value=LANG_CODE_TO_LABEL[self.lang])
+        self.lang_box = ttk.Combobox(top, textvariable=self.lang_var, values=[lbl for _, lbl in LANG_OPTIONS], width=9, state="readonly")
+        self.lang_box.pack(side="right", padx=(4, 8))
+        self.lang_box.bind("<<ComboboxSelected>>", self._on_lang_change)
+
+        self.imp_frame = ttk.LabelFrame(self.root, text=self._t("import_frame"), padding=10)
+        self.imp_frame.pack(fill="x", padx=12, pady=(0, 8))
 
         self.sub_var = tk.StringVar()
-        ttk.Entry(imp, textvariable=self.sub_var).pack(side="left", fill="x", expand=True, padx=(0, 6))
-        ttk.Button(imp, text="拉取订阅", command=self._load_sub_url).pack(side="left", padx=2)
-        ttk.Button(imp, text="导入文件", command=self._load_file).pack(side="left", padx=2)
+        ttk.Entry(self.imp_frame, textvariable=self.sub_var).pack(side="left", fill="x", expand=True, padx=(0, 6))
+        self.btn_fetch = ttk.Button(self.imp_frame, text=self._t("fetch_sub"), command=self._load_sub_url)
+        self.btn_fetch.pack(side="left", padx=2)
+        self.btn_import = ttk.Button(self.imp_frame, text=self._t("import_file"), command=self._load_file)
+        self.btn_import.pack(side="left", padx=2)
 
-        self.status_var = tk.StringVar(value="就绪 · 请先拉取订阅或导入节点文件")
+        self.status_var = tk.StringVar(value=self._t("ready"))
         self.prog = ttk.Progressbar(self.root, mode="determinate")
         self.prog.pack(fill="x", padx=12, pady=(0, 4))
         ttk.Label(self.root, textvariable=self.status_var, foreground="#555").pack(anchor="w", padx=14, pady=(0, 6))
 
         cols = ("tier", "title", "type", "speed", "hz_cf", "rtt", "purity", "ip", "hist")
         self.tree = ttk.Treeview(self.root, columns=cols, show="headings", height=18)
-        headers = [
-            ("tier", "档位", 54),
-            ("title", "节点名", 210),
-            ("type", "协议", 76),
-            ("speed", "均速 (MB/s)", 96),
-            ("hz_cf", "HZ / CF", 104),
-            ("rtt", "延迟", 68),
-            ("purity", "IP 属性 / ISP", 150),
-            ("ip", "出口 IP", 118),
-            ("hist", "历史≥1.5M", 92),
+        self.col_specs = [
+            ("tier", "col_tier", 62),
+            ("title", "col_title", 210),
+            ("type", "col_type", 82),
+            ("speed", "col_speed", 102),
+            ("hz_cf", "col_hz_cf", 100),
+            ("rtt", "col_rtt", 72),
+            ("purity", "col_purity", 156),
+            ("ip", "col_ip", 118),
+            ("hist", "col_hist", 96),
         ]
-        for key, label, w in headers:
-            self.tree.heading(key, text=label)
+        for key, label_key, w in self.col_specs:
+            self.tree.heading(key, text=self._t(label_key))
             self.tree.column(key, width=w, anchor="w" if key in ("title", "purity") else "center")
         self.tree.pack(fill="both", expand=True, padx=12, pady=(0, 10))
 
         self.tree.bind("<Double-1>", self._copy_selected_uri)
 
-        sb_status = "已找到 sing-box" if find_singbox() else "未检测到 sing-box.exe（请与 exe 放同目录）"
-        ttk.Label(self.root, text=f"{sb_status} · 双击任意行复制节点链接", foreground="#777").pack(anchor="w", padx=14, pady=(0, 8))
+        footer = ttk.Frame(self.root)
+        footer.pack(fill="x", padx=14, pady=(0, 8))
+        sb_key = "sb_found" if find_singbox() else "sb_missing"
+        self.lbl_footer = ttk.Label(footer, text=self._t(sb_key), foreground="#777")
+        self.lbl_footer.pack(side="left")
+        self.lbl_credit = ttk.Label(footer, text=self._t("dev_credit"), foreground="#999", font=("Segoe UI", 8))
+        self.lbl_credit.pack(side="right")
+
+    def _on_lang_change(self, event=None):
+        code = LANG_LABEL_TO_CODE.get(self.lang_var.get())
+        if not code or code == self.lang:
+            return
+        self.lang = code
+        self.settings["lang"] = code
+        self._save_json(SETTINGS_PATH, self.settings)
+        self._apply_language()
+
+    def _apply_language(self):
+        self.root.title(self._t("win_title"))
+        self.lbl_subtitle.config(text=self._t("subtitle"))
+        self.btn_export.config(text=self._t("copy_top6"))
+        self.btn_scan.config(text=self._t("stop") if self.sb_proc is not None else self._t("scan"))
+        self.imp_frame.config(text=self._t("import_frame"))
+        self.btn_fetch.config(text=self._t("fetch_sub"))
+        self.btn_import.config(text=self._t("import_file"))
+        for key, label_key, _ in self.col_specs:
+            self.tree.heading(key, text=self._t(label_key))
+        sb_key = "sb_found" if find_singbox() else "sb_missing"
+        self.lbl_footer.config(text=self._t(sb_key))
+        self.lbl_credit.config(text=self._t("dev_credit"))
+        if self.results:
+            self._render_results(self.results)
+        elif self.nodes:
+            self._render_initial()
+        if self.sb_proc is None and not self.results and not self.nodes:
+            self.status_var.set(self._t("ready"))
+
+    def _render_results(self, rows):
+        self.tree.delete(*self.tree.get_children())
+        for i, r in enumerate(rows):
+            self.tree.insert("", "end", iid=str(i), values=(
+                self._tier_display(r["tier"]), r["title"], r["type"], f"{r['avg']:.2f}",
+                f"{r['hz']:.1f} / {r['cf']:.1f}", f"{r['rtt']}ms" if r["rtt"] else "—",
+                self._purity_display(r.get("hosting"), r.get("isp", "")), r["ip"], r["hist"]
+            ))
 
     def _load_sub_url(self):
         url = self.sub_var.get().strip()
@@ -415,50 +677,50 @@ class RocketRankWinApp:
         if "://" in url and not url.startswith(("http://", "https://")):
             nodes = parse_subscription_text(url)
             self.nodes = nodes
-            self.status_var.set(f"已解析 {len(nodes)} 个节点链接")
+            self.status_var.set(self._t("parsed", n=len(nodes)))
             self._render_initial()
             return
-        self.status_var.set("正在拉取订阅...")
+        self.status_var.set(self._t("fetching"))
         def worker():
             try:
                 text = fetch_subscription(url)
                 nodes = parse_subscription_text(text)
                 self.q.put(("loaded", nodes))
             except Exception as e:
-                self.q.put(("error", f"拉取失败: {e}"))
+                self.q.put(("error", self._t("fetch_fail", e=e)))
         threading.Thread(target=worker, daemon=True).start()
 
     def _load_file(self):
-        path = filedialog.askopenfilename(title="选择节点文本/订阅文件", filetypes=[("Text/All", "*.*")])
+        path = filedialog.askopenfilename(title=self._t("file_dlg"), filetypes=[("Text/All", "*.*")])
         if not path:
             return
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             nodes = parse_subscription_text(f.read())
         self.nodes = nodes
-        self.status_var.set(f"已导入 {len(nodes)} 个节点")
+        self.status_var.set(self._t("imported", n=len(nodes)))
         self._render_initial()
 
     def _render_initial(self):
         self.tree.delete(*self.tree.get_children())
         for i, n in enumerate(self.nodes):
-            self.tree.insert("", "end", iid=str(i), values=("待测", n["title"], n["type"], "—", "—", "—", "—", "—", "—"))
+            self.tree.insert("", "end", iid=str(i), values=(self._t("pending"), n["title"], n["type"], "—", "—", "—", "—", "—", "—"))
 
     def _toggle_scan(self):
         if self.sb_proc is not None:
             self.stop_flag = True
             self._cleanup_sb()
-            self.btn_scan.config(text="开始扫描")
-            self.status_var.set("已停止扫描")
+            self.btn_scan.config(text=self._t("scan"))
+            self.status_var.set(self._t("stopped"))
             return
         if not self.nodes:
-            messagebox.showinfo("提示", "请先拉取订阅链接或导入节点文件")
+            messagebox.showinfo(self._t("tip_title"), self._t("tip_import_first"))
             return
         sb = find_singbox()
         if not sb:
-            messagebox.showerror("缺少内核", "未找到 sing-box.exe，请下载 Releases 中的完整打包版或将其放在本程序同目录。")
+            messagebox.showerror(self._t("missing_core_title"), self._t("missing_core_msg"))
             return
         self.stop_flag = False
-        self.btn_scan.config(text="停止")
+        self.btn_scan.config(text=self._t("stop"))
         threading.Thread(target=self._scan_worker, args=(sb, list(self.nodes)), daemon=True).start()
 
     def _cleanup_sb(self):
@@ -511,7 +773,7 @@ class RocketRankWinApp:
             )
             time.sleep(0.8)
 
-            self.q.put(("status", (0, len(port_map), f"第 1 阶段：并发探测 {len(port_map)} 个节点连通性与延迟...")))
+            self.q.put(("status", (0, len(port_map), self._t("phase1", n=len(port_map)))))
             probe_res = {}
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, max(len(port_map), 1))) as ex:
                 futs = {ex.submit(probe_node, port): idx for idx, port in port_map.items()}
@@ -522,7 +784,7 @@ class RocketRankWinApp:
                     idx = futs[fut]
                     probe_res[idx] = fut.result()
                     done += 1
-                    self.q.put(("status", (done, len(port_map), f"连通性 {done}/{len(port_map)}")))
+                    self.q.put(("status", (done, len(port_map), self._t("prog1", d=done, n=len(port_map)))))
 
             ok_idxs = [i for i, r in probe_res.items() if r.get("ok")]
             ips = [probe_res[i]["exit_ip"] for i in ok_idxs if probe_res[i].get("exit_ip")]
@@ -549,15 +811,15 @@ class RocketRankWinApp:
                 pct = int(round(p15 / len(h["samples"]) * 100))
                 pur = self.purity_cache.get(pr.get("exit_ip", ""), {})
                 hosting = pur.get("hosting")
-                pur_s = ("非机房 · " if hosting is False else ("机房 · " if hosting else "")) + (pur.get("isp") or "")[:18]
+                isp = pur.get("isp") or ""
                 tier = "T0" if (avg >= 1.5 and pct >= 45) else ("T1" if avg >= 1.0 else ("慢" if avg < 0.3 else "T2"))
                 rows.append({
                     "tier": tier, "title": n["title"], "type": n["type"],
                     "avg": avg, "hz": hz, "cf": cf, "rtt": pr.get("rtt"),
-                    "purity": pur_s.strip(" ·"), "ip": pr.get("exit_ip", ""),
+                    "hosting": hosting, "isp": isp, "ip": pr.get("exit_ip", ""),
                     "hist": f"{p15}/{len(h['samples'])} ({pct}%)", "uri": n["uri"],
                 })
-                self.q.put(("status", (step, len(spd_idxs), f"测速 {step}/{len(spd_idxs)} · {n['title']} → {avg:.2f} MB/s")))
+                self.q.put(("status", (step, len(spd_idxs), self._t("prog2", s=step, t=len(spd_idxs), title=n["title"], avg=avg))))
             self._save_json(HISTORY_PATH, self.history)
             rows.sort(key=lambda r: r["avg"], reverse=True)
             self.q.put(("done", rows))
@@ -572,7 +834,7 @@ class RocketRankWinApp:
                 kind, payload = self.q.get_nowait()
                 if kind == "loaded":
                     self.nodes = payload
-                    self.status_var.set(f"已加载 {len(payload)} 个节点，点击「开始扫描」即可测速")
+                    self.status_var.set(self._t("loaded", n=len(payload)))
                     self._render_initial()
                 elif kind == "status":
                     cur, tot, msg = payload
@@ -581,19 +843,13 @@ class RocketRankWinApp:
                     self.status_var.set(msg)
                 elif kind == "done":
                     self.results = payload
-                    self.tree.delete(*self.tree.get_children())
-                    for i, r in enumerate(payload):
-                        self.tree.insert("", "end", iid=str(i), values=(
-                            r["tier"], r["title"], r["type"], f"{r['avg']:.2f}",
-                            f"{r['hz']:.1f} / {r['cf']:.1f}", f"{r['rtt']}ms" if r["rtt"] else "—",
-                            r["purity"], r["ip"], r["hist"]
-                        ))
-                    self.btn_scan.config(text="开始扫描")
+                    self._render_results(payload)
+                    self.btn_scan.config(text=self._t("scan"))
                     self.btn_export.config(state="normal" if payload else "disabled")
-                    self.status_var.set(f"完成 · 实测 Top {len(payload)} 节点（双击复制链接）")
+                    self.status_var.set(self._t("done", n=len(payload)))
                 elif kind == "error":
-                    self.btn_scan.config(text="开始扫描")
-                    self.status_var.set(f"出错：{payload}")
+                    self.btn_scan.config(text=self._t("scan"))
+                    self.status_var.set(self._t("error", e=payload))
         except queue.Empty:
             pass
         self.root.after(150, self._poll_queue)
@@ -604,7 +860,7 @@ class RocketRankWinApp:
             return
         self.root.clipboard_clear()
         self.root.clipboard_append("\n".join(top))
-        self.status_var.set(f"已复制最强 Top {len(top)} 节点链接到剪贴板")
+        self.status_var.set(self._t("copied_top", n=len(top)))
 
     def _copy_selected_uri(self, event):
         sel = self.tree.selection()
@@ -614,7 +870,7 @@ class RocketRankWinApp:
         if 0 <= idx < len(self.results):
             self.root.clipboard_clear()
             self.root.clipboard_append(self.results[idx]["uri"])
-            self.status_var.set(f"已复制「{self.results[idx]['title']}」分享链接")
+            self.status_var.set(self._t("copied_one", title=self.results[idx]["title"]))
 
     def _on_close(self):
         self.stop_flag = True
